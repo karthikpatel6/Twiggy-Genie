@@ -1,4 +1,5 @@
 import pytest
+import os
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -12,6 +13,7 @@ from backend.models import Dish, Order, Restaurant, User
 
 @pytest.fixture
 def client():
+    os.environ["TWIGGY_DISABLE_SIMULATOR"] = "1"
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -49,6 +51,7 @@ def client():
         test_client.headers.update({"Authorization": f"Bearer {token_one}"})
         yield test_client, token_one, token_two
     app.dependency_overrides.clear()
+    os.environ.pop("TWIGGY_DISABLE_SIMULATOR", None)
     Base.metadata.drop_all(engine)
     engine.dispose()
 

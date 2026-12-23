@@ -31,11 +31,13 @@ async def simulator():
 @asynccontextmanager
 async def lifespan(_app):
     Base.metadata.create_all(engine)
-    task = asyncio.create_task(simulator())
+    # Tests can opt out; production starts the simulator with the API process.
+    task = None if os.getenv("TWIGGY_DISABLE_SIMULATOR") == "1" else asyncio.create_task(simulator())
     try:
         yield
     finally:
-        task.cancel()
+        if task is not None:
+            task.cancel()
 
 
 app = FastAPI(title="Twiggy Commerce API", version="0.1.0", lifespan=lifespan)

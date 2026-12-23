@@ -1,0 +1,38 @@
+# Twiggy Genie
+
+Twiggy Genie is a conversational food ordering prototype backed by a shared Commerce API and authenticated MCP tools.
+
+## Local setup
+
+1. Create a virtual environment and install `backend/requirements.txt`.
+2. Copy `.env.example` to `.env`, set a local or Neon `DATABASE_URL`, and set `GROQ_API_KEY`. Keep `.env` private.
+3. Set `GROQ_MODEL=openai/gpt-oss-120b` (or another model available to the account).
+4. Seed the dataset with `python -m backend.seed`.
+5. Start the API with `python -m uvicorn backend.app:app --reload`.
+6. Start the web app from `web/` with `npm install` and `npm run dev`.
+
+The database seed is idempotent for the restaurant and dish IDs. For isolated local verification, set `DATABASE_URL=sqlite:///./twiggy.db`. The eval token route creates a fresh user and token each time. Example:
+
+```json
+POST /api/eval/token
+{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
+```
+
+The returned token is used as `Authorization: Bearer <token>` for API routes and MCP at `/mcp`. Profile-only eval users have no delivery address; set one through `/api/profile/address` before order placement.
+
+## Tests and evals
+
+Run backend tests with `python -m pytest backend/tests -q`. Run at least 25 intents against a running API and configured Groq key with `python evals/run_eval.py --limit 25`.
+
+### Current eval run (2026-12-23)
+
+The first live run requested 25 intents against a local SQLite database and the configured Groq model. **20 completed and 5 were blocked** by Groq request timeouts or HTTP 429 rate limits. Of the 20 completed, the runner reported **4/20 task success (20%)**, 17 detected constraint violations, 1.4 average tool calls, and 22.23 seconds average latency. Reported cost is **$0.00 in the script**, which is a placeholder because token usage is not yet captured; it is not a measured cost.
+
+These task-success and violation figures are preliminary: the evaluator currently treats most question marks as clarification mismatches, although some are required confirmation or choice questions, and it can mistake a safe allergen refusal for an allergen violation. Do not present the preliminary success rate as a validated quality score. The raw per-intent record is `evals/latest_results.json`; fix the evaluator’s classification and add usage accounting before using results for the final submission.
+
+## Submission requirements still to complete
+
+- Deploy the API and web app and keep the live solution online through the submission period.
+- Verify `/mcp` with an external MCP client.
+- Complete the eval harness corrections and report measured results.
+- Finish `ARCHITECTURE.md`, profile editing, and a dedicated order confirmation UI.

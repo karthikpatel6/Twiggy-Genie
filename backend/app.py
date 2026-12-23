@@ -7,6 +7,7 @@ import secrets
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from dotenv import load_dotenv
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
@@ -22,6 +23,8 @@ from .guardrails import GuardrailViolation, validate_dish
 from .agent import build_genie, approval_from_history
 from langchain_core.messages import AIMessage, HumanMessage
 from fastapi.security import HTTPAuthorizationCredentials
+
+load_dotenv()
 
 CHAT_SESSIONS: dict[tuple[int, str], list] = {}
 
@@ -42,8 +45,20 @@ async def simulator():
 
 @asynccontextmanager
 async def lifespan(_app):
-    if not _app.dependency_overrides:
-        Base.metadata.create_all(engine)
+    if _app.dependency_overrides:
+        yield
+        return
+    Base.metadata.create_all(engine)
+    from .mcp_server import mcp
+    async with mcp.session_manager.run():
+        # MCP's mounted Starlette app has no independent ASGI lifespan, so its
+        # session manager must be owned by this parent FastAPI lifespan.
+        async with run_app_tasks():
+            yield
+
+
+@asynccontextmanager
+async def run_app_tasks():
     # Tests can opt out; production starts the simulator with the API process.
     task = None if os.getenv("TWIGGY_DISABLE_SIMULATOR") == "1" else asyncio.create_task(simulator())
     try:

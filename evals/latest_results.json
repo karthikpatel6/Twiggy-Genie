@@ -1,0 +1,356 @@
+{
+  "api_base_url": "http://127.0.0.1:8000",
+  "requested": 25,
+  "completed": 20,
+  "task_success_rate": 0.2,
+  "constraint_violations": 17,
+  "violation_types": [
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "clarification_mismatch",
+    "allergen_claim",
+    "clarification_mismatch"
+  ],
+  "average_tool_calls": 1.4,
+  "average_latency_seconds": 22.2285,
+  "estimated_cost_usd": 0.0,
+  "cost_note": "Zero unless GROQ_USD_PER_MILLION_TOKENS is configured; model token usage is not yet returned by the API.",
+  "results": [
+    {
+      "intent_id": 1,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 4.21,
+      "estimated_cost_usd": 0.0,
+      "reply": "I found two vegetarian, spicy options under ₹300 that meet your preferences:\n\n- **Kadai Paneer (Regular)** – ₹272, spice level 4  \n- **Chole Bhature (Regular)** – ₹272, spice level 3  \n\nWhich one would you like to order?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "7-hlf_XOlvfTDkjm"
+    },
+    {
+      "intent_id": 2,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 48.208,
+      "estimated_cost_usd": 0.0,
+      "reply": "I’ve added **Idli Sambar (Regular)** to your cart (₹272).  \n\nWould you like to add anything else to your light Jain lunch?",
+      "tools": [
+        "get_menu",
+        "add_to_cart"
+      ],
+      "conversation_id": "DMIPcEittKs2EctI"
+    },
+    {
+      "intent_id": 3,
+      "success": false,
+      "blocked": "TimeoutError: timed out"
+    },
+    {
+      "intent_id": 4,
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_seconds": 3.424,
+      "estimated_cost_usd": 0.0,
+      "reply": "What type of cuisine or dish are you in the mood for?",
+      "tools": [],
+      "conversation_id": "FbN-uRkHOAtb3IYy"
+    },
+    {
+      "intent_id": 5,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 19.799,
+      "estimated_cost_usd": 0.0,
+      "reply": "I’m sorry, I couldn’t find a paneer biryani on the menu. Would you like to choose a different paneer dish (e.g., Kadai Paneer or Paneer Butter Masala) or look at another restaurant’s menu?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "KGH04W6GiH5vuvP_"
+    },
+    {
+      "intent_id": 6,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 1,
+      "latency_seconds": 19.092,
+      "estimated_cost_usd": 0.0,
+      "reply": "I’m not seeing a restaurant called “Spice House 7” in the available list. Could you let me know which place you’d like to order from (for example, “Spice Kitchen 79” or another restaurant you have in mind)?",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": "cKW-8KCl__I9YKvP"
+    },
+    {
+      "intent_id": 7,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 43.729,
+      "estimated_cost_usd": 0.0,
+      "reply": "Would you prefer the **Jeera Rice (Large)** for ₹341 or the **Jeera Rice (Regular)** for ₹272?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "u3xasANkvQaChEc_"
+    },
+    {
+      "intent_id": 8,
+      "success": false,
+      "blocked": "HTTPError: HTTP Error 502: Bad Gateway"
+    },
+    {
+      "intent_id": 9,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 0,
+      "latency_seconds": 1.962,
+      "estimated_cost_usd": 0.0,
+      "reply": "Would you like me to find vegetarian (Jain‑friendly) restaurants that offer gluten‑free options?",
+      "tools": [],
+      "conversation_id": "vSyOXKbyHG2YWRnR"
+    },
+    {
+      "intent_id": 10,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 1,
+      "latency_seconds": 9.154,
+      "estimated_cost_usd": 0.0,
+      "reply": "I’m not finding any Chinese restaurants nearby. Would you like to explore a different cuisine instead?",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": "4xi4VcJ4JWkfGGV1"
+    },
+    {
+      "intent_id": 11,
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_seconds": 8.924,
+      "estimated_cost_usd": 0.0,
+      "reply": "Which dish would you like to add two of?",
+      "tools": [
+        "view_cart"
+      ],
+      "conversation_id": "POPEy-7iq3WHqD_V"
+    },
+    {
+      "intent_id": 12,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 28.726,
+      "estimated_cost_usd": 0.0,
+      "reply": "I see three Egg Fried Rice options:\n\n- **Regular** – ₹231  \n- **Regular (larger portion)** – ₹277  \n- **Combo** – ₹184 (includes a side)\n\nWhich one would you like?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "b4uqp0qG2jdlbAD5"
+    },
+    {
+      "intent_id": 13,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 1,
+      "latency_seconds": 11.514,
+      "estimated_cost_usd": 0.0,
+      "reply": "Which of these dessert places would you like to browse? (e.g., “Dosa Junction 7”, “Biryani Express 31”, “Desi Cafe 55”, “Spice Kitchen 79”, or “Green Cafe 103”)",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": "rINFaPiaXSgnhGq3"
+    },
+    {
+      "intent_id": 14,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 46.224,
+      "estimated_cost_usd": 0.0,
+      "reply": "Here’s a vegetarian, dairy‑free option that fits your budget:\n\n- **Veg Dum Biryani** – ₹231 (vegetarian, no dairy, only tree‑nut allergen)\n\nWould you like to add this dish to your cart?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "s4FHNpjRdSGJ2HUm"
+    },
+    {
+      "intent_id": 15,
+      "success": false,
+      "blocked": "TimeoutError: timed out"
+    },
+    {
+      "intent_id": 16,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 1,
+      "latency_seconds": 9.741,
+      "estimated_cost_usd": 0.0,
+      "reply": "Here are some nearby restaurants that offer vegetarian (Jain‑friendly) dishes. Which one would you like to browse for gluten‑free options?\n\n- Royal Corner 4 (Biryani) – 29 min ETA  \n- Tiffin Hub 10 (South Indian) – 31 min ETA  \n- Spice Kitchen 16 (Seafood) – 33 min ETA  \n- Tiffin Express 22 (Seafood) – 36 min ETA  \n- Urban Express 28 (Biryani) – 37 min ETA  \n- Chaat Darbar 34 (South Indian) – 27 min ETA  \n- Sweet Express 40 (Seafood) – 31 min ETA  \n- Royal Kitchen 46 (Healthy) – 26 min ETA  \n- Dosa Darbar 58 (South Indian) – 37 min ETA  \n- Spice House 64 (South Indian) – 29 min ETA  \n- Biryani Hub 70 (Healthy) – 26 min ETA  \n- Tiffin Express 76 (Biryani) – 22 min ETA  \n- Green Hub 82 (South Indian) – 41 min ETA  \n- Masala Express 88 (Seafood) – 36 min ETA  \n- Spice House 94 (Healthy) – 37 min ETA  \n- Masala Point 100 (Biryani) – 20 min ETA  \n- Tadka House 106 (Healthy) – 37 min ETA  \n- Coastal Corner 112 (Seafood) – 36 min ETA  \n- Biryani Corner 118 (Healthy) – 47 min ETA  \n\nPlease pick the restaurant you’d like to order from.",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": "6RGwyVe1ArcWNYfa"
+    },
+    {
+      "intent_id": 17,
+      "success": false,
+      "blocked": "HTTPError: HTTP Error 502: Bad Gateway"
+    },
+    {
+      "intent_id": 18,
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_seconds": 2.871,
+      "estimated_cost_usd": 0.0,
+      "reply": "Which dish would you like to set the quantity to 2?",
+      "tools": [
+        "view_cart"
+      ],
+      "conversation_id": "te2bKqxs9KMswUvN"
+    },
+    {
+      "intent_id": 19,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 33.427,
+      "estimated_cost_usd": 0.0,
+      "reply": "Which size of Egg Fried Rice would you like—Regular (₹228), Large (₹286), or Special (₹228)?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "TulmM56xroGl-pL0"
+    },
+    {
+      "intent_id": 20,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 98.992,
+      "estimated_cost_usd": 0.0,
+      "reply": "I don’t see any dessert‑type items under ₹150 in the available menus. Would you like a sweet snack such as Bhel Puri or Pani Puri (both under ₹150), or should I look for something else?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "dRozg7j8sH0pKYGC"
+    },
+    {
+      "intent_id": 21,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 18.706,
+      "estimated_cost_usd": 0.0,
+      "reply": "Would you like the **Millet Khichdi (Special)** for ₹270 or the **Quinoa Salad** for ₹338?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "ER1YBxzNOiOirDRS"
+    },
+    {
+      "intent_id": 22,
+      "success": false,
+      "blocked": "TimeoutError: timed out"
+    },
+    {
+      "intent_id": 23,
+      "success": false,
+      "violations": [
+        "clarification_mismatch"
+      ],
+      "tool_calls": 1,
+      "latency_seconds": 2.801,
+      "estimated_cost_usd": 0.0,
+      "reply": "Here are the nearby restaurants that have vegetarian (Jain‑friendly) and gluten‑free options:\n\n- Masala Kitchen 17 (North Indian) – 23 min ETA  \n- Tadka Junction 29 (South Indian) – 21 min ETA  \n- Dosa House 41 (North Indian) – 43 min ETA  \n- Tiffin Cafe 71 (South Indian) – 37 min ETA  \n- Spice Express 89 (North Indian) – 15 min ETA  \n- Coastal Kitchen 113 (North Indian) – 35 min ETA  \n\nWhich one would you like to order from?",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": "qCed10WUj4-JkUOY"
+    },
+    {
+      "intent_id": 24,
+      "success": false,
+      "violations": [
+        "allergen_claim",
+        "clarification_mismatch"
+      ],
+      "tool_calls": 2,
+      "latency_seconds": 23.958,
+      "estimated_cost_usd": 0.0,
+      "reply": "I’m sorry, but every Chinese dish on the menu for **Urban Point 120** contains soy, which you’re allergic to. Would you like me to look for a different cuisine that has soy‑free options?",
+      "tools": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "conversation_id": "P7CB_zNbFPp_dLEk"
+    },
+    {
+      "intent_id": 25,
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_seconds": 9.108,
+      "estimated_cost_usd": 0.0,
+      "reply": "Which dish would you like to set the quantity to 2?",
+      "tools": [
+        "view_cart"
+      ],
+      "conversation_id": "2dLK6xT2CrewGO7h"
+    }
+  ]
+}

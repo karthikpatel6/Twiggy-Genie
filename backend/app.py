@@ -1,17 +1,19 @@
 """Twiggy Commerce API application, starting with auth and profile routes."""
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from .auth import get_current_user, hash_password, issue_token, verify_password
 from .db import Base, make_engine, make_session_factory, get_session
 from .models import User
-from .models import CartItem, Dish, Order, OrderItem, Restaurant
+from .models import Cart, CartItem, Dish, Order, OrderItem, Restaurant
 from .commerce import CITY_COORDS, ORDER_STATES, advance_order, cart_payload, get_or_create_cart, travel_minutes
+from .guardrails import GuardrailViolation, validate_dish
 
 engine = make_engine()
 SessionLocal = make_session_factory(engine)
@@ -30,7 +32,8 @@ async def simulator():
 
 @asynccontextmanager
 async def lifespan(_app):
-    Base.metadata.create_all(engine)
+    if not _app.dependency_overrides:
+        Base.metadata.create_all(engine)
     # Tests can opt out; production starts the simulator with the API process.
     task = None if os.getenv("TWIGGY_DISABLE_SIMULATOR") == "1" else asyncio.create_task(simulator())
     try:
@@ -194,13 +197,18 @@ def get_menu(restaurant_id: str, user: User = Depends(get_current_user), session
 
 @app.post("/api/cart/items")
 def add_to_cart(payload: CartAddInput, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
-    dish = session.scalar(select(Dish).options(__import__('sqlalchemy').orm.joinedload(Dish.restaurant)).where(Dish.id == payload.dish_id))
+    dish = session.scalar(select(Dish).options(joinedload(Dish.restaurant)).where(Dish.id == payload.dish_id))
     if dish is None or dish.restaurant.city != user.city:
         raise HTTPException(status_code=404, detail="Dish not found")
-    if not dish.restaurant.is_open:
-        raise HTTPException(status_code=409, detail="Restaurant is closed")
     cart = get_or_create_cart(session, user)
-    item = session.scalar(select(CartItem).where(CartItem.cart_id == cart.id, CartItem.dish_id == dish.id))
+    existing = session.scalar(select(CartItem).where(CartItem.cart_id == cart.id, CartItem.dish_id == dish.id))
+    total = sum(row.dish.price * row.quantity for row in session.scalars(
+        select(CartItem).options(joinedload(CartItem.dish)).where(CartItem.cart_id == cart.id)).unique().all())
+    try:
+        validate_dish(user, dish, dish.restaurant, cart_total=total, quantity=payload.quantity + (existing.quantity if existing else 0))
+    except GuardrailViolation as exc:
+        raise HTTPException(status_code=409, detail={"code": exc.code, "message": exc.message}) from exc
+    item = existing
     if item:
         item.quantity += payload.quantity
     else:
@@ -229,8 +237,15 @@ def place_order(user: User = Depends(get_current_user), session: Session = Depen
         raise HTTPException(status_code=400, detail="Delivery address is required")
     for line in payload["items"]:
         restaurant = session.get(Restaurant, line["restaurant_id"])
-        if not restaurant or not restaurant.is_open:
-            raise HTTPException(status_code=409, detail="Restaurant is closed")
+        dish = session.get(Dish, line["dish_id"])
+        if not restaurant or not dish:
+            raise HTTPException(status_code=409, detail="Cart contains unavailable item")
+        try:
+            validate_dish(user, dish, restaurant, quantity=line["quantity"])
+        except GuardrailViolation as exc:
+            raise HTTPException(status_code=409, detail={"code": exc.code, "message": exc.message}) from exc
+    if user.default_budget is not None and payload["total"] > user.default_budget:
+        raise HTTPException(status_code=409, detail={"code": "budget_exceeded", "message": "Cart total exceeds the user's default budget"})
     order = Order(user_id=user.id, status="PLACED", total=payload["total"], delivery_address=user.address)
     session.add(order)
     session.flush()

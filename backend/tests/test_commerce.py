@@ -86,5 +86,5 @@ def test_cart_and_order_are_isolated_by_user(client):
 
 def test_lifecycle_advances_once_through_terminal_state():
     order = Order(user_id=1, status="PLACED", total=1, delivery_address="test")
-    assert [advance_order(order) or order.status for _ in range(5)] == [True, True, True, True, False]
+    assert [advance_order(order) for _ in range(5)] == [True, True, True, True, False]
     assert order.status == "DELIVERED"

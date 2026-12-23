@@ -1,0 +1,248 @@
+"""Twiggy Commerce API application, starting with auth and profile routes."""
+import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .auth import get_current_user, hash_password, issue_token, verify_password
+from .db import Base, make_engine, make_session_factory, get_session
+from .models import User
+from .models import CartItem, Dish, Order, OrderItem, Restaurant
+from .commerce import CITY_COORDS, ORDER_STATES, advance_order, cart_payload, get_or_create_cart, travel_minutes
+
+engine = make_engine()
+SessionLocal = make_session_factory(engine)
+async def simulator():
+    while True:
+        await asyncio.sleep(5)
+        session = SessionLocal()
+        try:
+            orders = session.scalars(select(Order).where(Order.status != "DELIVERED")).all()
+            for order in orders:
+                advance_order(order)
+            session.commit()
+        finally:
+            session.close()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    Base.metadata.create_all(engine)
+    task = asyncio.create_task(simulator())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="Twiggy Commerce API", version="0.1.0", lifespan=lifespan)
+
+
+class ProfileInput(BaseModel):
+    diet: str = Field(pattern="^(veg|jain|eggetarian|nonveg)$")
+    allergens: list[str] = Field(default_factory=list)
+    city: str
+    budget: int | None = Field(default=None, ge=0)
+
+
+class EvalTokenInput(ProfileInput):
+    pass
+
+
+class SignupInput(ProfileInput):
+    email: str
+    password: str = Field(min_length=10)
+
+
+class LoginInput(BaseModel):
+    email: str
+    password: str
+
+
+class UserOutput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    diet: str
+    allergens: list[str]
+    city: str
+    address: str | None
+    default_budget: int | None
+
+
+def user_payload(user: User) -> dict:
+    return {"id": user.id, "diet": user.diet, "allergens": user.allergens,
+            "city": user.city, "address": user.address, "default_budget": user.default_budget}
+
+
+def create_user(session: Session, profile: ProfileInput, *, email: str | None = None,
+                password_hash_value: str | None = None) -> User:
+    user = User(email=email, password_hash=password_hash_value, diet=profile.diet,
+                allergens=[a.strip().lower() for a in profile.allergens], city=profile.city,
+                default_budget=profile.budget)
+    session.add(user)
+    session.flush()
+    return user
+
+
+@app.post("/api/eval/token")
+def eval_token(payload: EvalTokenInput, session: Session = Depends(get_session)):
+    user = create_user(session, payload)
+    token = issue_token(session, user)
+    session.commit()
+    return {"token": token}
+
+
+@app.post("/api/auth/signup")
+def signup(payload: SignupInput, session: Session = Depends(get_session)):
+    email = payload.email.strip().lower()
+    if session.scalar(select(User).where(User.email == email)):
+        raise HTTPException(status_code=409, detail="Email already registered")
+    user = create_user(session, payload, email=email, password_hash_value=hash_password(payload.password))
+    token = issue_token(session, user)
+    session.commit()
+    return {"token": token, "user": user_payload(user)}
+
+
+@app.post("/api/auth/login")
+def login(payload: LoginInput, session: Session = Depends(get_session)):
+    user = session.scalar(select(User).where(User.email == payload.email.strip().lower()))
+    if not user or not user.password_hash or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+    token = issue_token(session, user)
+    session.commit()
+    return {"token": token, "user": user_payload(user)}
+
+
+@app.get("/api/profile", response_model=UserOutput)
+def profile(user: User = Depends(get_current_user)):
+    return user
+
+
+@app.patch("/api/profile", response_model=UserOutput)
+def update_profile(payload: ProfileInput, user: User = Depends(get_current_user),
+                   session: Session = Depends(get_session)):
+    user.diet = payload.diet
+    user.allergens = [a.strip().lower() for a in payload.allergens]
+    user.city = payload.city
+    user.default_budget = payload.budget
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+class CartAddInput(BaseModel):
+    dish_id: str
+    quantity: int = Field(ge=1, le=50)
+
+
+class AddressInput(BaseModel):
+    address: str
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+
+
+@app.put("/api/profile/address", response_model=UserOutput)
+def update_address(payload: AddressInput, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    user.address, user.latitude, user.longitude = payload.address, payload.latitude, payload.longitude
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+@app.get("/api/restaurants")
+def search_restaurants(cuisine: str | None = None, veg: bool | None = None,
+                       max_price: int | None = None, min_rating: float | None = None,
+                       max_eta: int | None = None, user: User = Depends(get_current_user),
+                       session: Session = Depends(get_session)):
+    query = select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(True))
+    if cuisine:
+        query = query.where(Restaurant.cuisine.ilike(f"%{cuisine}%"))
+    if min_rating is not None:
+        query = query.where(Restaurant.rating >= min_rating)
+    results = []
+    for restaurant in session.scalars(query).all():
+        menu = session.scalars(select(Dish).where(Dish.restaurant_id == restaurant.id)).all()
+        if veg is True and not any(d.veg_type == "veg" for d in menu):
+            continue
+        if max_price is not None and not any(d.price <= max_price for d in menu):
+            continue
+        eta = min((d.prep_minutes for d in menu), default=0) + travel_minutes(user, restaurant)
+        if max_eta is not None and eta > max_eta:
+            continue
+        results.append({"id": restaurant.id, "name": restaurant.name, "city": restaurant.city,
+                        "cuisine": restaurant.cuisine, "rating": float(restaurant.rating), "eta_minutes": eta,
+                        "is_open": restaurant.is_open, "price_band": restaurant.price_band})
+    return {"restaurants": results}
+
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def get_menu(restaurant_id: str, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    restaurant = session.get(Restaurant, restaurant_id)
+    if restaurant is None or restaurant.city != user.city:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+    dishes = session.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id)).all()
+    return {"restaurant_id": restaurant.id, "name": restaurant.name, "is_open": restaurant.is_open,
+            "dishes": [{"id": d.id, "name": d.name, "veg_type": d.veg_type, "jain_friendly": d.jain_friendly,
+                        "spice_level": d.spice_level, "allergens": d.allergens, "price": d.price,
+                        "prep_minutes": d.prep_minutes, "rating": float(d.rating)} for d in dishes]}
+
+
+@app.post("/api/cart/items")
+def add_to_cart(payload: CartAddInput, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    dish = session.scalar(select(Dish).options(__import__('sqlalchemy').orm.joinedload(Dish.restaurant)).where(Dish.id == payload.dish_id))
+    if dish is None or dish.restaurant.city != user.city:
+        raise HTTPException(status_code=404, detail="Dish not found")
+    if not dish.restaurant.is_open:
+        raise HTTPException(status_code=409, detail="Restaurant is closed")
+    cart = get_or_create_cart(session, user)
+    item = session.scalar(select(CartItem).where(CartItem.cart_id == cart.id, CartItem.dish_id == dish.id))
+    if item:
+        item.quantity += payload.quantity
+    else:
+        item = CartItem(cart_id=cart.id, dish_id=dish.id, quantity=payload.quantity)
+        session.add(item)
+    session.commit()
+    return cart_payload(session, cart)
+
+
+@app.get("/api/cart")
+def view_cart(user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    cart = get_or_create_cart(session, user)
+    session.commit()
+    return cart_payload(session, cart)
+
+
+@app.post("/api/orders")
+def place_order(user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    cart = session.scalar(select(__import__('backend.models', fromlist=['Cart']).Cart).where(__import__('backend.models', fromlist=['Cart']).Cart.user_id == user.id).order_by(__import__('backend.models', fromlist=['Cart']).Cart.id.desc()))
+    if not cart:
+        raise HTTPException(status_code=400, detail="Cart is empty")
+    payload = cart_payload(session, cart)
+    if not payload["items"]:
+        raise HTTPException(status_code=400, detail="Cart is empty")
+    if not user.address:
+        raise HTTPException(status_code=400, detail="Delivery address is required")
+    for line in payload["items"]:
+        restaurant = session.get(Restaurant, line["restaurant_id"])
+        if not restaurant or not restaurant.is_open:
+            raise HTTPException(status_code=409, detail="Restaurant is closed")
+    order = Order(user_id=user.id, status="PLACED", total=payload["total"], delivery_address=user.address)
+    session.add(order)
+    session.flush()
+    for line in payload["items"]:
+        session.add(OrderItem(order_id=order.id, dish_id=line["dish_id"], quantity=line["quantity"], unit_price=line["unit_price"]))
+    session.query(CartItem).filter(CartItem.cart_id == cart.id).delete()
+    session.commit()
+    return {"order_id": order.id, "status": order.status, "total": order.total}
+
+
+@app.get("/api/orders/{order_id}")
+def track_order(order_id: int, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    order = session.scalar(select(Order).where(Order.id == order_id, Order.user_id == user.id))
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return {"order_id": order.id, "status": order.status, "total": order.total,
+            "created_at": order.created_at, "lifecycle": list(ORDER_STATES)}

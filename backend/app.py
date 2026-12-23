@@ -1,7 +1,11 @@
 """Twiggy Commerce API application, starting with auth and profile routes."""
 import asyncio
+import hashlib
+import json
 import os
+import secrets
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,8 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .auth import get_current_user, hash_password, issue_token, verify_password
 from .db import Base, make_engine, make_session_factory, get_session
-from .models import User
-from .models import Cart, CartItem, Dish, Order, OrderItem, Restaurant
+from .models import User, Cart, CartItem, Confirmation, Dish, Order, OrderItem, Restaurant
 from .commerce import CITY_COORDS, ORDER_STATES, advance_order, cart_payload, get_or_create_cart, travel_minutes
 from .guardrails import GuardrailViolation, validate_dish
 
@@ -149,6 +152,11 @@ class AddressInput(BaseModel):
     longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
+class PlaceOrderInput(BaseModel):
+    confirmation_id: str
+    explicit_high_value_confirmation: bool = False
+
+
 @app.put("/api/profile/address", response_model=UserOutput)
 def update_address(payload: AddressInput, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
     user.address, user.latitude, user.longitude = payload.address, payload.latitude, payload.longitude
@@ -225,16 +233,19 @@ def view_cart(user: User = Depends(get_current_user), session: Session = Depends
     return cart_payload(session, cart)
 
 
-@app.post("/api/orders")
-def place_order(user: User = Depends(get_current_user), session: Session = Depends(get_session)):
-    cart = session.scalar(select(__import__('backend.models', fromlist=['Cart']).Cart).where(__import__('backend.models', fromlist=['Cart']).Cart.user_id == user.id).order_by(__import__('backend.models', fromlist=['Cart']).Cart.id.desc()))
+def cart_hash(payload: dict) -> str:
+    canonical = [{"dish_id": line["dish_id"], "quantity": line["quantity"], "unit_price": line["unit_price"]}
+                 for line in sorted(payload["items"], key=lambda row: row["dish_id"])]
+    return hashlib.sha256(json.dumps(canonical, separators=(",", ":")).encode()).hexdigest()
+
+
+def load_order_cart(session: Session, user: User) -> tuple[Cart, dict]:
+    cart = session.scalar(select(Cart).where(Cart.user_id == user.id).order_by(Cart.id.desc()))
     if not cart:
         raise HTTPException(status_code=400, detail="Cart is empty")
     payload = cart_payload(session, cart)
     if not payload["items"]:
         raise HTTPException(status_code=400, detail="Cart is empty")
-    if not user.address:
-        raise HTTPException(status_code=400, detail="Delivery address is required")
     for line in payload["items"]:
         restaurant = session.get(Restaurant, line["restaurant_id"])
         dish = session.get(Dish, line["dish_id"])
@@ -246,12 +257,49 @@ def place_order(user: User = Depends(get_current_user), session: Session = Depen
             raise HTTPException(status_code=409, detail={"code": exc.code, "message": exc.message}) from exc
     if user.default_budget is not None and payload["total"] > user.default_budget:
         raise HTTPException(status_code=409, detail={"code": "budget_exceeded", "message": "Cart total exceeds the user's default budget"})
+    return cart, payload
+
+
+@app.post("/api/orders/preview")
+def preview_order(user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    cart, payload = load_order_cart(session, user)
+    confirmation_id = secrets.token_urlsafe(32)
+    session.add(Confirmation(id=confirmation_id, user_id=user.id, cart_hash=cart_hash(payload),
+                             expires_at=datetime.now(timezone.utc) + timedelta(minutes=5), used=False))
+    session.commit()
+    return {"confirmation_id": confirmation_id, "expires_in_seconds": 300, "cart": payload,
+            "requires_extra_confirmation": payload["total"] > 2000,
+            "message": "Explicit confirmation above ₹2,000 is required" if payload["total"] > 2000 else "Confirm this order to place it"}
+
+
+@app.post("/api/orders")
+def place_order(request: PlaceOrderInput, user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    confirmation = session.scalar(select(Confirmation).where(Confirmation.id == request.confirmation_id).with_for_update())
+    if confirmation is None:
+        raise HTTPException(status_code=409, detail={"code": "invalid_confirmation", "message": "Confirmation is invalid"})
+    if confirmation.user_id != user.id:
+        raise HTTPException(status_code=409, detail={"code": "wrong_user", "message": "Confirmation belongs to another user"})
+    if confirmation.used:
+        raise HTTPException(status_code=409, detail={"code": "confirmation_used", "message": "Confirmation has already been used"})
+    expiry = confirmation.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if expiry <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=409, detail={"code": "confirmation_expired", "message": "Confirmation has expired"})
+    cart, payload = load_order_cart(session, user)
+    if cart_hash(payload) != confirmation.cart_hash:
+        raise HTTPException(status_code=409, detail={"code": "cart_changed", "message": "Cart changed after preview"})
+    if payload["total"] > 2000 and not request.explicit_high_value_confirmation:
+        raise HTTPException(status_code=409, detail={"code": "explicit_confirmation_required", "message": "Please explicitly confirm this order above ₹2,000"})
+    if not user.address:
+        raise HTTPException(status_code=400, detail="Delivery address is required")
     order = Order(user_id=user.id, status="PLACED", total=payload["total"], delivery_address=user.address)
     session.add(order)
     session.flush()
     for line in payload["items"]:
         session.add(OrderItem(order_id=order.id, dish_id=line["dish_id"], quantity=line["quantity"], unit_price=line["unit_price"]))
     session.query(CartItem).filter(CartItem.cart_id == cart.id).delete()
+    confirmation.used = True
     session.commit()
     return {"order_id": order.id, "status": order.status, "total": order.total}
 

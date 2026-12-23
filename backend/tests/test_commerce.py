@@ -8,7 +8,8 @@ from sqlalchemy.pool import StaticPool
 from backend.app import app
 from backend.commerce import advance_order, haversine_km, travel_minutes
 from backend.db import Base, get_session
-from backend.models import Dish, Order, Restaurant, User
+from backend.models import Confirmation, Dish, Order, Restaurant, User
+from datetime import datetime, timedelta, timezone
 
 
 @pytest.fixture
@@ -77,7 +78,9 @@ def test_cart_and_order_are_isolated_by_user(client):
     assert api.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 2}).status_code == 200
     other = api.get("/api/cart", headers={"Authorization": f"Bearer {other_token}"})
     assert other.json()["items"] == []
-    order = api.post("/api/orders")
+    preview = api.post("/api/orders/preview")
+    assert preview.status_code == 200
+    order = api.post("/api/orders", json={"confirmation_id": preview.json()["confirmation_id"]})
     assert order.status_code == 200
     assert order.json()["total"] == 360
     foreign_order = api.get(f"/api/orders/{order.json()['order_id']}", headers={"Authorization": f"Bearer {other_token}"})
@@ -88,3 +91,38 @@ def test_lifecycle_advances_once_through_terminal_state():
     order = Order(user_id=1, status="PLACED", total=1, delivery_address="test")
     assert [advance_order(order) for _ in range(5)] == [True, True, True, True, False]
     assert order.status == "DELIVERED"
+
+
+def test_confirmation_required_expiry_reuse_user_and_cart_binding(client):
+    api, token, other_token = client
+    api.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1})
+    assert api.post("/api/orders", json={"confirmation_id": "missing"}).status_code == 409
+    preview = api.post("/api/orders/preview").json()
+    confirmation_id = preview["confirmation_id"]
+    other = api.post("/api/orders", headers={"Authorization": f"Bearer {other_token}"},
+                     json={"confirmation_id": confirmation_id})
+    assert other.json()["detail"]["code"] == "wrong_user"
+    preview2 = api.post("/api/orders/preview").json()
+    api.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1})
+    changed = api.post("/api/orders", json={"confirmation_id": preview2["confirmation_id"]})
+    assert changed.json()["detail"]["code"] == "cart_changed"
+    expired_preview = api.post("/api/orders/preview").json()
+    from backend.db import get_session
+    override = app.dependency_overrides[get_session]
+    session = next(override())
+    row = session.get(Confirmation, expired_preview["confirmation_id"])
+    row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    session.commit()
+    session.close()
+    expired = api.post("/api/orders", json={"confirmation_id": expired_preview["confirmation_id"]})
+    assert expired.json()["detail"]["code"] == "confirmation_expired"
+
+
+def test_confirmation_consumed_atomically_and_cannot_be_reused(client):
+    api, _, _ = client
+    api.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1})
+    confirmation_id = api.post("/api/orders/preview").json()["confirmation_id"]
+    placed = api.post("/api/orders", json={"confirmation_id": confirmation_id})
+    assert placed.status_code == 200
+    reused = api.post("/api/orders", json={"confirmation_id": confirmation_id})
+    assert reused.json()["detail"]["code"] == "confirmation_used"

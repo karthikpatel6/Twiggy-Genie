@@ -311,3 +311,7 @@ def track_order(order_id: int, user: User = Depends(get_current_user), session: 
         raise HTTPException(status_code=404, detail="Order not found")
     return {"order_id": order.id, "status": order.status, "total": order.total,
             "created_at": order.created_at, "lifecycle": list(ORDER_STATES)}
+
+
+from .mcp_server import app as mcp_app  # mounted after SessionLocal and shared services exist
+app.mount("/mcp", mcp_app)

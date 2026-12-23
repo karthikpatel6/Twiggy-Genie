@@ -12,11 +12,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from .auth import get_current_user, hash_password, issue_token, verify_password
+from .auth import bearer, get_current_user, hash_password, issue_token, verify_password
 from .db import Base, make_engine, make_session_factory, get_session
 from .models import User, Cart, CartItem, Confirmation, Dish, Order, OrderItem, Restaurant
 from .commerce import CITY_COORDS, ORDER_STATES, advance_order, cart_payload, get_or_create_cart, travel_minutes
 from .guardrails import GuardrailViolation, validate_dish
+from .agent import build_genie, approval_from_history
+from langchain_core.messages import AIMessage, HumanMessage
+from fastapi.security import HTTPAuthorizationCredentials
+
+CHAT_SESSIONS: dict[tuple[int, str], list] = {}
 
 engine = make_engine()
 SessionLocal = make_session_factory(engine)
@@ -311,6 +316,35 @@ def track_order(order_id: int, user: User = Depends(get_current_user), session: 
         raise HTTPException(status_code=404, detail="Order not found")
     return {"order_id": order.id, "status": order.status, "total": order.total,
             "created_at": order.created_at, "lifecycle": list(ORDER_STATES)}
+
+
+class ChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    conversation_id: str | None = None
+
+
+@app.post("/api/chat")
+async def genie_chat(payload: ChatInput, user: User = Depends(get_current_user),
+                     credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    if not os.getenv("GROQ_API_KEY"):
+        raise HTTPException(status_code=503, detail="Genie requires GROQ_API_KEY")
+    conversation_id = payload.conversation_id or secrets.token_urlsafe(12)
+    key = (user.id, conversation_id)
+    history = CHAT_SESSIONS.setdefault(key, [])
+    approved = approval_from_history(history, payload.message)
+    history.append(HumanMessage(content=payload.message))
+    try:
+        graph, _tools = await build_genie(credentials.credentials)
+        result = await graph.ainvoke({"messages": history, "approved_preview": approved}, config={"recursion_limit": 20})
+    except Exception as exc:
+        history.pop()
+        raise HTTPException(status_code=502, detail=f"Genie could not complete the request: {type(exc).__name__}") from exc
+    history = result["messages"]
+    CHAT_SESSIONS[key] = history
+    last = history[-1]
+    return {"conversation_id": conversation_id, "reply": last.content if isinstance(last.content, str) else str(last.content),
+            "tool_calls": [{"name": call.get("name"), "args": call.get("args")} for message in history[-5:] if isinstance(message, AIMessage) for call in (message.tool_calls or [])],
+            "messages": len(history)}
 
 
 from .mcp_server import app as mcp_app  # mounted after SessionLocal and shared services exist

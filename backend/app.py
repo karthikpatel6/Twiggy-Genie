@@ -4,10 +4,12 @@ import hashlib
 import json
 import os
 import secrets
+import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -345,6 +347,23 @@ async def genie_chat(payload: ChatInput, user: User = Depends(get_current_user),
     return {"conversation_id": conversation_id, "reply": last.content if isinstance(last.content, str) else str(last.content),
             "tool_calls": [{"name": call.get("name"), "args": call.get("args")} for message in history[-5:] if isinstance(message, AIMessage) for call in (message.tool_calls or [])],
             "messages": len(history)}
+
+
+@app.post("/api/chat/stream")
+async def genie_chat_stream(payload: ChatInput, user: User = Depends(get_current_user),
+                            credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    result = await genie_chat(payload, user, credentials)
+
+    async def events():
+        for call in result["tool_calls"]:
+            yield f"event: tool\ndata: {json.dumps(call, ensure_ascii=False)}\n\n"
+        # Chunk the response so the browser can render it progressively.
+        reply = result["reply"]
+        for start in range(0, len(reply), 24):
+            yield f"event: token\ndata: {json.dumps({'text': reply[start:start + 24]}, ensure_ascii=False)}\n\n"
+        yield f"event: done\ndata: {json.dumps({'conversation_id': result['conversation_id']})}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 from .mcp_server import app as mcp_app  # mounted after SessionLocal and shared services exist

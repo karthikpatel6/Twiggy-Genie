@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import create_engine
@@ -75,7 +76,7 @@ def test_mcp_budget_and_bearer_guardrails(mcp_user):
 
 
 def test_mcp_confirmation_required_and_cart_bound(mcp_user):
-    ctx, _ = mcp_user
+    ctx, factory = mcp_user
     mcp._tool_manager._tools["add_to_cart"].fn(ctx, "D0001", 1)
     preview = mcp._tool_manager._tools["preview_order"].fn(ctx)
     with pytest.raises(ValueError, match="confirmation"):
@@ -83,3 +84,53 @@ def test_mcp_confirmation_required_and_cart_bound(mcp_user):
     mcp._tool_manager._tools["add_to_cart"].fn(ctx, "D0004", 1)
     with pytest.raises(ValueError, match="Cart changed"):
         mcp._tool_manager._tools["place_order"].fn(ctx, preview["confirmation_id"], False)
+
+
+def test_mcp_confirmation_expiry_wrong_user_and_replay(mcp_user):
+    ctx, factory = mcp_user
+    add = mcp._tool_manager._tools["add_to_cart"].fn
+    preview_order_tool = mcp._tool_manager._tools["preview_order"].fn
+    place = mcp._tool_manager._tools["place_order"].fn
+    add(ctx, "D0001", 1)
+    expired_id = preview_order_tool(ctx)["confirmation_id"]
+    session = factory()
+    from backend.models import Confirmation
+    session.get(Confirmation, expired_id).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    session.commit()
+    session.close()
+    with pytest.raises(ValueError, match="expired"):
+        place(ctx, expired_id, False)
+
+    live_id = preview_order_tool(ctx)["confirmation_id"]
+    session = factory()
+    other = User(diet="veg", allergens=[], city="Pune", address="Other", default_budget=500)
+    session.add(other)
+    session.flush()
+    other_token = issue_token(session, other)
+    session.commit()
+    session.close()
+    with pytest.raises(ValueError, match="Invalid confirmation"):
+        place(ctx_for(other_token), live_id, False)
+
+    order = place(ctx, live_id, False)
+    assert order["status"] == "PLACED"
+    with pytest.raises(ValueError, match="already been used"):
+        place(ctx, live_id, False)
+
+
+def test_mcp_high_value_order_requires_explicit_confirmation(mcp_user):
+    _ctx, factory = mcp_user
+    session = factory()
+    user = User(diet="veg", allergens=[], city="Pune", address="Test", default_budget=3000)
+    session.add(user)
+    session.flush()
+    token = issue_token(session, user)
+    session.commit()
+    session.close()
+    ctx = ctx_for(token)
+    mcp._tool_manager._tools["add_to_cart"].fn(ctx, "D0001", 9)
+    preview = mcp._tool_manager._tools["preview_order"].fn(ctx)
+    assert preview["requires_extra_confirmation"] is True
+    with pytest.raises(ValueError, match="Explicit user confirmation"):
+        mcp._tool_manager._tools["place_order"].fn(ctx, preview["confirmation_id"], False)
+    assert mcp._tool_manager._tools["place_order"].fn(ctx, preview["confirmation_id"], True)["status"] == "PLACED"

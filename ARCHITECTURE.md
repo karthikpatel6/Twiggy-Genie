@@ -1,0 +1,41 @@
+# Twiggy Genie architecture
+
+## Request path
+
+```text
+Next.js Genie UI ── bearer token ──> FastAPI service layer ──> SQLAlchemy/Postgres
+         │                                  │
+         └── SSE chat stream                └── mounted FastMCP Streamable HTTP at /mcp
+                                                  ▲
+LangGraph + Groq ── authenticated MCP client ─────┘
+External MCP clients ───── bearer token ──────────┘
+```
+
+The HTTP API and MCP tools share the same SQLAlchemy models and commerce/guardrail services. The agent uses the remote MCP client adapter against `/mcp`; it does not call a separate copy of the business logic. The browser authenticates with an opaque bearer token. The database stores only its SHA-256 digest, and each token resolves to exactly one user.
+
+## Data and safety boundaries
+
+- Dataset restaurant and dish IDs are primary keys and seed with idempotent upserts.
+- Structured dish fields drive diet, allergen, price, spice, ETA, and menu decisions. Restaurant descriptions are omitted from MCP results because they are untrusted text.
+- `validate_dish` enforces diet, allergen, city, open status, and budget in cart and order paths. Order preview and placement both revalidate the cart.
+- ETA is prep time plus ceiling-rounded travel minutes from haversine distance at 20 km/h. A profile location overrides the documented city-center coordinates.
+- Allergens are normalized to lower case in profiles and at dataset seed time. If an allergic user's dish has absent or unclear allergen data, validation rejects it.
+
+## Why the confirmation ID lives in code
+
+The model can propose actions, but it cannot establish that a person reviewed a particular cart. `preview_order` stores a random confirmation ID tied to the user, a canonical cart hash, an expiry, and a used flag. `place_order` checks all four conditions and consumes the ID in the order transaction. Genie also requires a clear affirmative reply in its conversation flow, and the web UI offers a separate review dialog. This means the model's text alone cannot place an order.
+
+## Asking versus acting
+
+Genie should use profile defaults and structured filters when the request is specific, choose the highest-ranked safe match when several options fit, and ask one concise question when a required preference is missing or multiple materially different interpretations remain. Follow-up edits resolve against the current cart; if the referent is missing, Genie asks before mutating it. The service layer remains authoritative if the model gets a choice wrong.
+
+## Order lifecycle and operations
+
+Orders progress through `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` via an in-process asyncio simulator. Cancellation is allowed only from `PLACED`. The local development database defaults to SQLite; deployment should provide a Postgres `DATABASE_URL`. The seed command creates tables and upserts data, but no migration system or production deployment has been configured yet.
+
+## Current limitations
+
+- The evaluator's corrected checks need a fresh run; the recorded 25-intent run was rate limited and used the earlier checker.
+- The in-process simulator and chat session memory are single-process development choices; horizontally scaled deployment needs shared state or a dedicated worker.
+- The UI confirmation flow is implemented, but the frontend has not been installed or built in this environment.
+- Production auth needs password reset, token revocation/expiry, and deployment-specific secret management.

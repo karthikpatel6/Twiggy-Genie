@@ -1,2 +1,7 @@
 .env
 .pytest_cache
+__pycache__/
+*.py[cod]
+*.db
+node_modules/
+.next/

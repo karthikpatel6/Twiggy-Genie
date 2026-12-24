@@ -7,13 +7,37 @@ from mcp.server.fastmcp import Context, FastMCP
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from .app import SessionLocal
-from .commerce import cart_payload, get_or_create_cart, travel_minutes
+from .commerce import cart_hash, cart_payload, get_or_create_cart, travel_minutes
 from .guardrails import GuardrailViolation, validate_dish
 from .models import AuthToken, Cart, CartItem, Confirmation, Dish, Order, OrderItem, Restaurant, User
-from .app import cart_hash, load_order_cart
 
 mcp = FastMCP("Twiggy Genie", streamable_http_path="/", stateless_http=True)
+
+
+def new_session():
+    # Resolve lazily to avoid an import cycle when this module is loaded first.
+    from .app import SessionLocal
+    return SessionLocal()
+
+
+def load_order_cart(session, user):
+    cart = session.scalar(select(Cart).where(Cart.user_id == user.id).order_by(Cart.id.desc()))
+    if cart is None:
+        raise ValueError("Cart is empty")
+    payload = cart_payload(session, cart)
+    if not payload["items"]:
+        raise ValueError("Cart is empty")
+    if not user.address:
+        raise ValueError("Delivery address is required")
+    for line in payload["items"]:
+        dish = session.get(Dish, line["dish_id"])
+        restaurant = session.get(Restaurant, line["restaurant_id"])
+        if dish is None or restaurant is None:
+            raise ValueError("Cart contains an unavailable item")
+        validate_dish(user, dish, restaurant, quantity=line["quantity"])
+    if user.default_budget is not None and payload["total"] > user.default_budget:
+        raise ValueError("budget_exceeded: Cart total exceeds the user's default budget")
+    return cart, payload
 
 
 def authenticated_user(ctx: Context) -> tuple[object, User]:
@@ -22,7 +46,7 @@ def authenticated_user(ctx: Context) -> tuple[object, User]:
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise ValueError("Authorization: Bearer <token> is required")
-    session = SessionLocal()
+    session = new_session()
     digest = hashlib.sha256(token.encode()).hexdigest()
     record = session.get(AuthToken, digest)
     user = session.get(User, record.user_id) if record else None

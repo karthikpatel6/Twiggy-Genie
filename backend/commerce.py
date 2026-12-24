@@ -1,10 +1,18 @@
 """Commerce rules and calculations shared by the HTTP and MCP interfaces."""
 import math
+import hashlib
+import json
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from .models import Cart, CartItem, Dish, Order, OrderItem, Restaurant, User
+
+
+def cart_hash(payload: dict) -> str:
+    canonical = [{"dish_id": line["dish_id"], "quantity": line["quantity"], "unit_price": line["unit_price"]}
+                 for line in sorted(payload["items"], key=lambda row: row["dish_id"])]
+    return hashlib.sha256(json.dumps(canonical, separators=(",", ":")).encode()).hexdigest()
 
 CITY_COORDS = {
     "Bengaluru": (12.9716, 77.5946), "Mumbai": (19.0760, 72.8777),

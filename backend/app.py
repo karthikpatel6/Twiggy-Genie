@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, joinedload
 from .auth import bearer, get_current_user, hash_password, issue_token, verify_password
 from .db import Base, make_engine, make_session_factory, get_session
 from .models import User, Cart, CartItem, Confirmation, Dish, Order, OrderItem, Restaurant
-from .commerce import CITY_COORDS, ORDER_STATES, advance_order, cart_payload, get_or_create_cart, travel_minutes
+from .commerce import CITY_COORDS, ORDER_STATES, advance_order, cart_hash, cart_payload, get_or_create_cart, travel_minutes
 from .guardrails import GuardrailViolation, validate_dish
 from .agent import build_genie, approval_from_history
 from langchain_core.messages import AIMessage, HumanMessage
@@ -253,12 +253,6 @@ def view_cart(user: User = Depends(get_current_user), session: Session = Depends
     cart = get_or_create_cart(session, user)
     session.commit()
     return cart_payload(session, cart)
-
-
-def cart_hash(payload: dict) -> str:
-    canonical = [{"dish_id": line["dish_id"], "quantity": line["quantity"], "unit_price": line["unit_price"]}
-                 for line in sorted(payload["items"], key=lambda row: row["dish_id"])]
-    return hashlib.sha256(json.dumps(canonical, separators=(",", ":")).encode()).hexdigest()
 
 
 def load_order_cart(session: Session, user: User) -> tuple[Cart, dict]:

@@ -11,7 +11,7 @@ LangGraph + Groq ── authenticated MCP client ─────┘
 External MCP clients ───── bearer token ──────────┘
 ```
 
-The HTTP API and MCP tools share the same SQLAlchemy models and commerce/guardrail services. The agent uses the remote MCP client adapter against `/mcp`; it does not call a separate copy of the business logic. The browser authenticates with an opaque bearer token. The database stores only its SHA-256 digest, and each token resolves to exactly one user.
+The HTTP API and MCP tools share the same SQLAlchemy models and commerce/guardrail services. The agent uses the remote MCP client adapter against `/mcp`; it does not call a separate copy of the business logic. The browser authenticates with an opaque bearer token. The database stores only its SHA-256 digest, and each token resolves to exactly one user. MCP's DNS rebinding protection allows localhost by default; deployments add their public host through `MCP_ALLOWED_HOSTS`.
 
 ## Data and safety boundaries
 

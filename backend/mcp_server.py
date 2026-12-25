@@ -1,9 +1,11 @@
 """Authenticated MCP tools over Streamable HTTP, sharing commerce services."""
 import hashlib
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -11,7 +13,10 @@ from .commerce import cart_hash, cart_payload, get_or_create_cart, travel_minute
 from .guardrails import GuardrailViolation, validate_dish
 from .models import AuthToken, Cart, CartItem, Confirmation, Dish, Order, OrderItem, Restaurant, User
 
-mcp = FastMCP("Twiggy Genie", streamable_http_path="/", stateless_http=True)
+allowed_hosts = {"localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "[::1]", "[::1]:*"}
+allowed_hosts.update(x.strip() for x in os.getenv("MCP_ALLOWED_HOSTS", "").split(",") if x.strip())
+mcp = FastMCP("Twiggy Genie", streamable_http_path="/", stateless_http=True,
+              transport_security=TransportSecuritySettings(allowed_hosts=sorted(allowed_hosts)))
 
 
 def new_session():

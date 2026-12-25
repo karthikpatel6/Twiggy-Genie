@@ -18,7 +18,7 @@ POST /api/eval/token
 {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
 ```
 
-The returned token is used as `Authorization: Bearer <token>` for API routes and MCP at `/mcp`. Profile-only eval users have no delivery address; set one through `/api/profile/address` before order placement.
+The returned token is used as `Authorization: Bearer <token>` for API routes and MCP at `/mcp`. Set `MCP_ALLOWED_HOSTS` to the public hostname (comma separated, including port patterns if needed) when deploying. Profile-only eval users have no delivery address; set one through `/api/profile/address` before order placement.
 
 ## Tests and evals
 

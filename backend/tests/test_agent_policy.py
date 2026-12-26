@@ -1,5 +1,7 @@
 from langchain_core.messages import ToolMessage
+import pytest
 
+from backend import agent
 from backend.agent import approval_from_history, is_clear_yes
 
 
@@ -16,3 +18,33 @@ def test_yes_requires_a_recent_preview_tool_result():
     assert approval_from_history([preview], "yes")
     assert not approval_from_history([ordinary], "yes")
     assert not approval_from_history([preview], "maybe")
+
+
+@pytest.mark.asyncio
+async def test_genie_graph_setup_is_cached_per_token(monkeypatch):
+    calls = {"tool_loads": 0}
+
+    class Client:
+        def __init__(self, _connections):
+            pass
+
+        async def get_tools(self, server_name=None):
+            calls["tool_loads"] += 1
+            return []
+
+    class Model:
+        def bind_tools(self, _tools):
+            return self
+
+    class ModelFactory:
+        def __new__(cls, **_kwargs):
+            return Model()
+
+    monkeypatch.setattr(agent, "MultiServerMCPClient", Client)
+    monkeypatch.setattr(agent, "ChatGroq", ModelFactory)
+    agent._GRAPH_CACHE.clear()
+    first = await agent.build_genie("cache-test-token")
+    second = await agent.build_genie("cache-test-token")
+    assert first is second
+    assert calls["tool_loads"] == 1
+    agent._GRAPH_CACHE.clear()

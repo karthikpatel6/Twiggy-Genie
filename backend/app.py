@@ -5,6 +5,8 @@ import json
 import os
 import secrets
 import json
+import logging
+from time import perf_counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
@@ -26,6 +28,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from fastapi.security import HTTPAuthorizationCredentials
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 CHAT_SESSIONS: dict[tuple[int, str], list] = {}
 
@@ -343,6 +346,7 @@ class ChatInput(BaseModel):
 @app.post("/api/chat")
 async def genie_chat(payload: ChatInput, user: User = Depends(get_current_user),
                      credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    started = perf_counter()
     if not os.getenv("GROQ_API_KEY"):
         raise HTTPException(status_code=503, detail="Genie requires GROQ_API_KEY")
     conversation_id = payload.conversation_id or secrets.token_urlsafe(12)
@@ -351,14 +355,20 @@ async def genie_chat(payload: ChatInput, user: User = Depends(get_current_user),
     approved = approval_from_history(history, payload.message)
     history.append(HumanMessage(content=payload.message))
     try:
+        setup_started = perf_counter()
         graph, _tools = await build_genie(credentials.credentials)
+        setup_ms = int((perf_counter() - setup_started) * 1000)
         result = await graph.ainvoke({"messages": history, "approved_preview": approved}, config={"recursion_limit": 20})
+        execution_ms = int((perf_counter() - setup_started) * 1000) - setup_ms
     except Exception as exc:
         history.pop()
         raise HTTPException(status_code=502, detail=f"Genie could not complete the request: {type(exc).__name__}") from exc
     history = result["messages"]
     CHAT_SESSIONS[key] = history
     last = history[-1]
+    logger.info("Genie request user_id=%s setup_ms=%d agent_and_tools_ms=%d total_ms=%d tool_calls=%d",
+                user.id, setup_ms, execution_ms, int((perf_counter() - started) * 1000),
+                sum(len(message.tool_calls or []) for message in history[-5:] if isinstance(message, AIMessage)))
     return {"conversation_id": conversation_id, "reply": last.content if isinstance(last.content, str) else str(last.content),
             "tool_calls": [{"name": call.get("name"), "args": call.get("args")} for message in history[-5:] if isinstance(message, AIMessage) for call in (message.tool_calls or [])],
             "messages": len(history)}

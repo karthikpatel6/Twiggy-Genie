@@ -10,6 +10,7 @@ from backend.commerce import advance_order, haversine_km, travel_minutes
 from backend.db import Base, get_session
 from backend.models import Confirmation, Dish, Order, Restaurant, User
 from datetime import datetime, timedelta, timezone
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 
 
 @pytest.fixture
@@ -126,3 +127,29 @@ def test_confirmation_consumed_atomically_and_cannot_be_reused(client):
     assert placed.status_code == 200
     reused = api.post("/api/orders", json={"confirmation_id": confirmation_id})
     assert reused.json()["detail"]["code"] == "confirmation_used"
+
+
+def test_chat_sse_forwards_model_chunks_as_they_arrive(client, monkeypatch):
+    api_client, token, _ = client
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    class FakeGraph:
+        async def astream(self, *_args, **_kwargs):
+            yield "messages", (AIMessageChunk(content="First "), {"langgraph_node": "assistant"})
+            yield "updates", {"assistant": {"messages": [AIMessage(content="", tool_calls=[{
+                "id": "call-1", "name": "get_menu", "args": {"restaurant_id": "R001"}, "type": "tool_call",
+            }])]}}
+            yield "messages", (AIMessageChunk(content="chunk"), {"langgraph_node": "assistant"})
+            yield "values", {"messages": [HumanMessage(content="menu"), AIMessage(content="First chunk")]}
+
+    async def fake_build(_token):
+        return FakeGraph(), []
+
+    monkeypatch.setattr("backend.app.build_genie", fake_build)
+    response = api_client.post("/api/chat/stream", headers={"Authorization": f"Bearer {token}"},
+                               json={"message": "show menu"})
+    assert response.status_code == 200
+    assert "event: token\ndata: {\"text\": \"First \"}" in response.text
+    assert "event: tool\ndata:" in response.text and "get_menu" in response.text
+    assert "event: token\ndata: {\"text\": \"chunk\"}" in response.text
+    assert "event: done\ndata:" in response.text

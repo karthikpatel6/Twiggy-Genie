@@ -90,6 +90,7 @@ export default function Home() {
           if (type === "tool") setTools(prev => [...prev, data]);
           if (type === "token") setMessages(prev => prev.map((m, i) => i === prev.length - 1 ? { ...m, text: m.text + data.text } : m));
           if (type === "done") setConversationId(data.conversation_id);
+          if (type === "error") throw new Error(data.message || "Genie stream failed");
         }
       }
       await refreshCart();

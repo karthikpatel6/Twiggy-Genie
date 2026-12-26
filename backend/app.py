@@ -377,16 +377,62 @@ async def genie_chat(payload: ChatInput, user: User = Depends(get_current_user),
 @app.post("/api/chat/stream")
 async def genie_chat_stream(payload: ChatInput, user: User = Depends(get_current_user),
                             credentials: HTTPAuthorizationCredentials = Depends(bearer)):
-    result = await genie_chat(payload, user, credentials)
+    if not os.getenv("GROQ_API_KEY"):
+        raise HTTPException(status_code=503, detail="Genie requires GROQ_API_KEY")
+    conversation_id = payload.conversation_id or secrets.token_urlsafe(12)
+    key = (user.id, conversation_id)
+    history = CHAT_SESSIONS.setdefault(key, [])
+    approved = approval_from_history(history, payload.message)
+    history.append(HumanMessage(content=payload.message))
 
     async def events():
-        for call in result["tool_calls"]:
-            yield f"event: tool\ndata: {json.dumps(call, ensure_ascii=False)}\n\n"
-        # Chunk the response so the browser can render it progressively.
-        reply = result["reply"]
-        for start in range(0, len(reply), 24):
-            yield f"event: token\ndata: {json.dumps({'text': reply[start:start + 24]}, ensure_ascii=False)}\n\n"
-        yield f"event: done\ndata: {json.dumps({'conversation_id': result['conversation_id']})}\n\n"
+        started = perf_counter()
+        setup_started = perf_counter()
+        try:
+            graph, _tools = await build_genie(credentials.credentials)
+            setup_ms = int((perf_counter() - setup_started) * 1000)
+            execution_started = perf_counter()
+            final_state = None
+            seen_tool_ids = set()
+            stream = graph.astream(
+                {"messages": history, "approved_preview": approved},
+                config={"recursion_limit": 20},
+                stream_mode=["messages", "updates", "values"],
+            )
+            async for mode, chunk in stream:
+                if mode == "messages":
+                    message, metadata = chunk
+                    if metadata.get("langgraph_node") == "assistant":
+                        content = getattr(message, "content", "")
+                        if isinstance(content, str) and content:
+                            yield f"event: token\ndata: {json.dumps({'text': content}, ensure_ascii=False)}\n\n"
+                        elif isinstance(content, list):
+                            for part in content:
+                                if isinstance(part, dict) and part.get("type") == "text" and part.get("text"):
+                                    yield f"event: token\ndata: {json.dumps({'text': part['text']}, ensure_ascii=False)}\n\n"
+                elif mode == "updates":
+                    for node_update in chunk.values():
+                        for message in node_update.get("messages", []):
+                            for call in getattr(message, "tool_calls", []) or []:
+                                call_id = call.get("id")
+                                if call_id not in seen_tool_ids:
+                                    seen_tool_ids.add(call_id)
+                                    yield f"event: tool\ndata: {json.dumps({'name': call.get('name'), 'args': call.get('args')}, ensure_ascii=False)}\n\n"
+                elif mode == "values" and isinstance(chunk, dict):
+                    final_state = chunk
+            if not final_state:
+                raise RuntimeError("Agent stream ended without a final state")
+            final_history = final_state["messages"]
+            CHAT_SESSIONS[key] = final_history
+            execution_ms = int((perf_counter() - execution_started) * 1000)
+            logger.info("Genie stream user_id=%s setup_ms=%d agent_and_tools_ms=%d total_ms=%d tool_calls=%d",
+                        user.id, setup_ms, execution_ms, int((perf_counter() - started) * 1000), len(seen_tool_ids))
+            yield f"event: done\ndata: {json.dumps({'conversation_id': conversation_id, 'messages': len(final_history)})}\n\n"
+        except Exception as exc:
+            if history and isinstance(history[-1], HumanMessage) and history[-1].content == payload.message:
+                history.pop()
+            logger.exception("Genie streaming request failed user_id=%s", user.id)
+            yield f"event: error\ndata: {json.dumps({'message': f'Genie request failed: {type(exc).__name__}'})}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

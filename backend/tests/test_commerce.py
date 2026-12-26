@@ -153,3 +153,25 @@ def test_chat_sse_forwards_model_chunks_as_they_arrive(client, monkeypatch):
     assert "event: tool\ndata:" in response.text and "get_menu" in response.text
     assert "event: token\ndata: {\"text\": \"chunk\"}" in response.text
     assert "event: done\ndata:" in response.text
+
+
+def test_end_to_end_signup_address_cart_preview_confirm_track(client):
+    api_client, _, _ = client
+    signup = api_client.post("/api/auth/signup", json={
+        "email": "flow@example.com", "password": "flow-password-123", "diet": "veg",
+        "allergens": [], "city": "Pune", "budget": 500,
+    })
+    assert signup.status_code == 200
+    headers = {"Authorization": f"Bearer {signup.json()['token']}"}
+    address = api_client.put("/api/profile/address", headers=headers,
+                             json={"address": "12 Test Road, Pune", "latitude": None, "longitude": None})
+    assert address.status_code == 200 and address.json()["address"] == "12 Test Road, Pune"
+    added = api_client.post("/api/cart/items", headers=headers, json={"dish_id": "D0001", "quantity": 2})
+    assert added.status_code == 200 and added.json()["total"] == 360
+    preview = api_client.post("/api/orders/preview", headers=headers)
+    assert preview.status_code == 200 and preview.json()["cart"]["total"] == 360
+    placed = api_client.post("/api/orders", headers=headers,
+                             json={"confirmation_id": preview.json()["confirmation_id"]})
+    assert placed.status_code == 200 and placed.json()["status"] == "PLACED"
+    tracked = api_client.get(f"/api/orders/{placed.json()['order_id']}", headers=headers)
+    assert tracked.status_code == 200 and tracked.json()["status"] == "PLACED"

@@ -7,6 +7,7 @@ Twiggy Genie is a conversational food ordering prototype backed by a shared Comm
 1. Create a virtual environment and install `backend/requirements.txt`.
 2. Copy `.env.example` to `.env`, set a local or Neon `DATABASE_URL`, and set `GROQ_API_KEY`. Keep `.env` private.
 3. Set `GROQ_MODEL=openai/gpt-oss-120b` (or another model available to the account).
+   Set `WEB_ORIGINS` to the comma-separated frontend origins when deployed, and set `MCP_ALLOWED_HOSTS` to the backend host.
 4. Seed the dataset with `python -m backend.seed`.
 5. Start the API with `python -m uvicorn backend.app:app --reload`.
 6. Start the web app from `web/` with `npm install` and `npm run dev`.

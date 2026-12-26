@@ -12,6 +12,7 @@ export default function Home() {
   const [mode, setMode] = useState<"login" | "signup">("signup");
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [diet, setDiet] = useState("veg"); const [city, setCity] = useState("Bengaluru");
+  const [address, setAddress] = useState("");
   const [allergens, setAllergens] = useState(""); const [budget, setBudget] = useState("500");
   const [messages, setMessages] = useState<Message[]>([]); const [input, setInput] = useState("");
   const [tools, setTools] = useState<{ name: string; args: unknown }[]>([]); const [cart, setCart] = useState<Cart | null>(null);
@@ -37,14 +38,18 @@ export default function Home() {
   }
   async function refreshProfile() {
     const response = await fetch(`${API}/api/profile`, { headers: { Authorization: `Bearer ${token}` } });
-    if (response.ok) { const profile = await response.json(); setDiet(profile.diet); setCity(profile.city); setAllergens((profile.allergens || []).join(", ")); setBudget(String(profile.default_budget ?? 500)); }
+    if (response.ok) { const profile = await response.json(); setDiet(profile.diet); setCity(profile.city); setAddress(profile.address || ""); setAllergens((profile.allergens || []).join(", ")); setBudget(String(profile.default_budget ?? 500)); }
   }
   async function saveProfile(event: FormEvent) {
     event.preventDefault(); setError("");
     try {
       const response = await fetch(`${API}/api/profile`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ diet, city, allergens: allergens.split(",").map(x => x.trim()).filter(Boolean), budget: Number(budget) }) });
-      if (!response.ok) throw new Error("Could not save profile"); setProfileOpen(false); await refreshCart();
+      if (!response.ok) throw new Error("Could not save profile");
+      const addressResponse = await fetch(`${API}/api/profile/address`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ address, latitude: null, longitude: null }) });
+      if (!addressResponse.ok) throw new Error("Profile saved, but the delivery address could not be saved");
+      setProfileOpen(false); await refreshCart();
     } catch (e) { setError(e instanceof Error ? e.message : "Request failed"); }
   }
   async function previewOrder() {
@@ -103,7 +108,7 @@ export default function Home() {
   </form></main>;
 
   return <main className="mx-auto min-h-screen max-w-7xl p-4 md:p-8"><header className="mb-6 flex items-center justify-between"><div><div className="text-xs font-bold tracking-[.22em] text-[#386641]">TWIGGY · GENIE</div><h1 className="mt-1 text-2xl font-semibold">What sounds good?</h1></div><div className="flex gap-2"><button onClick={()=>setProfileOpen(v=>!v)} className="rounded-full border bg-white px-4 py-2 text-sm">Profile</button><button onClick={logout} className="rounded-full border bg-white px-4 py-2 text-sm">Log out</button></div></header>
-    {profileOpen&&<form onSubmit={saveProfile} className="panel mb-5 grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-5"><select value={diet} onChange={e=>setDiet(e.target.value)} className="rounded-xl border p-3">{["veg","eggetarian","nonveg","jain"].map(x=><option key={x}>{x}</option>)}</select><select value={city} onChange={e=>setCity(e.target.value)} className="rounded-xl border p-3">{["Bengaluru","Mumbai","Delhi","Hyderabad","Chennai","Pune"].map(x=><option key={x}>{x}</option>)}</select><input placeholder="Allergens, comma separated" value={allergens} onChange={e=>setAllergens(e.target.value)} className="rounded-xl border p-3"/><input type="number" min="0" value={budget} onChange={e=>setBudget(e.target.value)} className="rounded-xl border p-3"/><button className="rounded-xl bg-[#386641] p-3 font-semibold text-white">Save profile</button></form>}
+    {profileOpen&&<form onSubmit={saveProfile} className="panel mb-5 grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-6"><select value={diet} onChange={e=>setDiet(e.target.value)} className="rounded-xl border p-3">{["veg","eggetarian","nonveg","jain"].map(x=><option key={x}>{x}</option>)}</select><select value={city} onChange={e=>setCity(e.target.value)} className="rounded-xl border p-3">{["Bengaluru","Mumbai","Delhi","Hyderabad","Chennai","Pune"].map(x=><option key={x}>{x}</option>)}</select><input placeholder="Allergens, comma separated" value={allergens} onChange={e=>setAllergens(e.target.value)} className="rounded-xl border p-3"/><input type="number" min="0" value={budget} onChange={e=>setBudget(e.target.value)} className="rounded-xl border p-3"/><input placeholder="Delivery address" value={address} onChange={e=>setAddress(e.target.value)} className="rounded-xl border p-3"/><button className="rounded-xl bg-[#386641] p-3 font-semibold text-white">Save profile</button></form>}
     <div className="grid gap-5 lg:grid-cols-[1fr_350px]"><section className="panel flex min-h-[75vh] flex-col overflow-hidden"><div ref={thread} className="flex-1 space-y-4 overflow-y-auto p-5">{messages.length===0&&<div className="max-w-lg rounded-2xl bg-[#eef1e9] p-4 text-sm">Tell me what you’re craving. I’ll check your dietary preferences and show you the cart before placing an order.</div>}{messages.map((m,i)=><div key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-2xl p-4 ${m.role==="user"?"ml-auto bg-[#386641] text-white":"bg-[#f1f2ed]"}`}><span>{m.text||"Thinking…"}</span></div>)}</div>
       {tools.length>0&&<div className="border-t px-5 py-3"><div className="mb-2 text-xs font-bold uppercase tracking-wider text-gray-500">Tool activity</div><div className="flex flex-wrap gap-2">{tools.map((t,i)=><span key={i} className="rounded-full bg-[#eef1e9] px-3 py-1 text-xs">✓ {t.name}</span>)}</div></div>}
       {error&&<div className="px-5 text-sm text-red-700">{error}</div>}<form onSubmit={send} className="flex gap-2 border-t p-4"><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Try: spicy vegetarian under ₹300, no peanuts…" className="min-w-0 flex-1 rounded-xl border px-4 py-3"/><button disabled={busy} className="rounded-xl bg-[#386641] px-5 font-semibold text-white disabled:opacity-50">{busy?"…":"Send"}</button></form></section>

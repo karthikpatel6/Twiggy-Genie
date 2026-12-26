@@ -46,6 +46,7 @@ async def test_streamable_http_mcp_auth_and_search(monkeypatch):
                         tools = await client.list_tools()
                         names = {tool.name for tool in tools.tools}
                         assert {"search_restaurants", "preview_order", "place_order", "cancel_order"} <= names
+                        assert all(tool.outputSchema for tool in tools.tools)
                         result = await client.call_tool("search_restaurants", {"vegetarian": True})
                         assert not result.isError
                         assert "Protocol Kitchen" in str(result.content)

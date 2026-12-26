@@ -83,7 +83,7 @@ def test_mcp_confirmation_required_and_cart_bound(mcp_user):
         mcp._tool_manager._tools["place_order"].fn(ctx, "missing", False)
     mcp._tool_manager._tools["add_to_cart"].fn(ctx, "D0004", 1)
     with pytest.raises(ValueError, match="Cart changed"):
-        mcp._tool_manager._tools["place_order"].fn(ctx, preview["confirmation_id"], False)
+        mcp._tool_manager._tools["place_order"].fn(ctx, preview.confirmation_id, False)
 
 
 def test_mcp_confirmation_expiry_wrong_user_and_replay(mcp_user):
@@ -92,7 +92,7 @@ def test_mcp_confirmation_expiry_wrong_user_and_replay(mcp_user):
     preview_order_tool = mcp._tool_manager._tools["preview_order"].fn
     place = mcp._tool_manager._tools["place_order"].fn
     add(ctx, "D0001", 1)
-    expired_id = preview_order_tool(ctx)["confirmation_id"]
+    expired_id = preview_order_tool(ctx).confirmation_id
     session = factory()
     from backend.models import Confirmation
     session.get(Confirmation, expired_id).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
@@ -101,7 +101,7 @@ def test_mcp_confirmation_expiry_wrong_user_and_replay(mcp_user):
     with pytest.raises(ValueError, match="expired"):
         place(ctx, expired_id, False)
 
-    live_id = preview_order_tool(ctx)["confirmation_id"]
+    live_id = preview_order_tool(ctx).confirmation_id
     session = factory()
     other = User(diet="veg", allergens=[], city="Pune", address="Other", default_budget=500)
     session.add(other)
@@ -113,7 +113,7 @@ def test_mcp_confirmation_expiry_wrong_user_and_replay(mcp_user):
         place(ctx_for(other_token), live_id, False)
 
     order = place(ctx, live_id, False)
-    assert order["status"] == "PLACED"
+    assert order.status == "PLACED"
     with pytest.raises(ValueError, match="already been used"):
         place(ctx, live_id, False)
 
@@ -130,7 +130,7 @@ def test_mcp_high_value_order_requires_explicit_confirmation(mcp_user):
     ctx = ctx_for(token)
     mcp._tool_manager._tools["add_to_cart"].fn(ctx, "D0001", 9)
     preview = mcp._tool_manager._tools["preview_order"].fn(ctx)
-    assert preview["requires_extra_confirmation"] is True
+    assert preview.requires_extra_confirmation is True
     with pytest.raises(ValueError, match="Explicit user confirmation"):
-        mcp._tool_manager._tools["place_order"].fn(ctx, preview["confirmation_id"], False)
-    assert mcp._tool_manager._tools["place_order"].fn(ctx, preview["confirmation_id"], True)["status"] == "PLACED"
+        mcp._tool_manager._tools["place_order"].fn(ctx, preview.confirmation_id, False)
+    assert mcp._tool_manager._tools["place_order"].fn(ctx, preview.confirmation_id, True).status == "PLACED"

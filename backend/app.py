@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -69,6 +70,11 @@ async def run_app_tasks():
 
 
 app = FastAPI(title="Twiggy Commerce API", version="0.1.0", lifespan=lifespan)
+allowed_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+allowed_origins.extend(x.strip() for x in os.getenv("WEB_ORIGINS", "").split(",") if x.strip())
+app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=False,
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+                   allow_headers=["Authorization", "Content-Type"])
 
 
 class ProfileInput(BaseModel):

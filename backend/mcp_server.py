@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -17,6 +18,76 @@ allowed_hosts = {"localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "[::1]"
 allowed_hosts.update(x.strip() for x in os.getenv("MCP_ALLOWED_HOSTS", "").split(",") if x.strip())
 mcp = FastMCP("Twiggy Genie", streamable_http_path="/", stateless_http=True,
               transport_security=TransportSecuritySettings(allowed_hosts=sorted(allowed_hosts)))
+
+
+class RestaurantResult(BaseModel):
+    id: str
+    name: str
+    cuisine: str
+    rating: float
+    eta_minutes: int
+    matching_dishes: int
+
+
+class SearchResult(BaseModel):
+    restaurants: list[RestaurantResult]
+
+
+class MenuDish(BaseModel):
+    id: str
+    name: str
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    price: int
+    prep_minutes: int
+    rating: float
+
+
+class MenuResult(BaseModel):
+    restaurant_id: str
+    restaurant_name: str
+    is_open: bool
+    dishes: list[MenuDish]
+
+
+class CartLine(BaseModel):
+    dish_id: str
+    name: str
+    restaurant_id: str
+    restaurant_name: str
+    quantity: int
+    unit_price: int
+    line_total: int
+
+
+class CartResult(BaseModel):
+    cart_id: int
+    items: list[CartLine]
+    total: int
+
+
+class PreviewResult(BaseModel):
+    confirmation_id: str
+    expires_in_seconds: int
+    cart: CartResult
+    requires_extra_confirmation: bool
+
+
+class OrderResult(BaseModel):
+    order_id: int
+    status: str
+    total: int
+
+
+class TrackResult(OrderResult):
+    created_at: str | None
+
+
+class CancelResult(BaseModel):
+    order_id: int
+    status: str
 
 
 def new_session():
@@ -64,7 +135,7 @@ def authenticated_user(ctx: Context) -> tuple[object, User]:
 @mcp.tool()
 def search_restaurants(ctx: Context, cuisine: str | None = None, vegetarian: bool = False,
                        max_price: int | None = None, min_rating: float | None = None,
-                       max_eta_minutes: int | None = None) -> dict:
+                       max_eta_minutes: int | None = None) -> SearchResult:
     """Search open restaurants in your profile city using structured menu data and ETA."""
     session, user = authenticated_user(ctx)
     try:
@@ -87,13 +158,13 @@ def search_restaurants(ctx: Context, cuisine: str | None = None, vegetarian: boo
             results.append({"id": restaurant.id, "name": restaurant.name, "cuisine": restaurant.cuisine,
                             "rating": float(restaurant.rating), "eta_minutes": eta,
                             "matching_dishes": len(matches)})
-        return {"restaurants": results}
+        return SearchResult(restaurants=results)
     finally:
         session.close()
 
 
 @mcp.tool()
-def get_menu(ctx: Context, restaurant_id: str) -> dict:
+def get_menu(ctx: Context, restaurant_id: str) -> MenuResult:
     """Get structured menu fields; restaurant descriptions are omitted as untrusted text."""
     session, user = authenticated_user(ctx)
     try:
@@ -101,16 +172,16 @@ def get_menu(ctx: Context, restaurant_id: str) -> dict:
         if not restaurant or restaurant.city != user.city:
             raise ValueError("Restaurant not found")
         dishes = session.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id)).all()
-        return {"restaurant_id": restaurant.id, "restaurant_name": restaurant.name, "is_open": restaurant.is_open,
-                "dishes": [{"id": d.id, "name": d.name, "veg_type": d.veg_type, "jain_friendly": d.jain_friendly,
+        return MenuResult(restaurant_id=restaurant.id, restaurant_name=restaurant.name, is_open=restaurant.is_open,
+                dishes=[{"id": d.id, "name": d.name, "veg_type": d.veg_type, "jain_friendly": d.jain_friendly,
                             "spice_level": d.spice_level, "allergens": d.allergens, "price": d.price,
-                            "prep_minutes": d.prep_minutes, "rating": float(d.rating)} for d in dishes]}
+                            "prep_minutes": d.prep_minutes, "rating": float(d.rating)} for d in dishes])
     finally:
         session.close()
 
 
 @mcp.tool()
-def add_to_cart(ctx: Context, dish_id: str, quantity: int) -> dict:
+def add_to_cart(ctx: Context, dish_id: str, quantity: int) -> CartResult:
     """Add a dish after enforcing diet, allergens, city, restaurant status, and budget."""
     if quantity < 1 or quantity > 50:
         raise ValueError("quantity must be between 1 and 50")
@@ -129,7 +200,7 @@ def add_to_cart(ctx: Context, dish_id: str, quantity: int) -> dict:
         else:
             session.add(CartItem(cart_id=cart.id, dish_id=dish.id, quantity=quantity))
         session.commit()
-        return cart_payload(session, cart)
+        return CartResult(**cart_payload(session, cart))
     except GuardrailViolation as exc:
         raise ValueError(f"{exc.code}: {exc.message}") from exc
     finally:
@@ -137,19 +208,19 @@ def add_to_cart(ctx: Context, dish_id: str, quantity: int) -> dict:
 
 
 @mcp.tool()
-def view_cart(ctx: Context) -> dict:
+def view_cart(ctx: Context) -> CartResult:
     """View only your own current cart."""
     session, user = authenticated_user(ctx)
     try:
         cart = get_or_create_cart(session, user)
         session.commit()
-        return cart_payload(session, cart)
+        return CartResult(**cart_payload(session, cart))
     finally:
         session.close()
 
 
 @mcp.tool()
-def preview_order(ctx: Context) -> dict:
+def preview_order(ctx: Context) -> PreviewResult:
     """Validate your cart and create a five-minute, user-bound confirmation id."""
     session, user = authenticated_user(ctx)
     try:
@@ -158,14 +229,14 @@ def preview_order(ctx: Context) -> dict:
         session.add(Confirmation(id=confirmation_id, user_id=user.id, cart_hash=cart_hash(payload),
                                  expires_at=datetime.now(timezone.utc) + timedelta(minutes=5), used=False))
         session.commit()
-        return {"confirmation_id": confirmation_id, "expires_in_seconds": 300, "cart": payload,
-                "requires_extra_confirmation": payload["total"] > 2000}
+        return PreviewResult(confirmation_id=confirmation_id, expires_in_seconds=300, cart=payload,
+                             requires_extra_confirmation=payload["total"] > 2000)
     finally:
         session.close()
 
 
 @mcp.tool()
-def place_order(ctx: Context, confirmation_id: str, user_confirmed: bool = False) -> dict:
+def place_order(ctx: Context, confirmation_id: str, user_confirmed: bool = False) -> OrderResult:
     """Place only a previewed order; user_confirmed is required for totals above ₹2,000."""
     session, user = authenticated_user(ctx)
     try:
@@ -194,27 +265,27 @@ def place_order(ctx: Context, confirmation_id: str, user_confirmed: bool = False
         session.query(CartItem).filter(CartItem.cart_id == cart.id).delete()
         confirmation.used = True
         session.commit()
-        return {"order_id": order.id, "status": order.status, "total": order.total}
+        return OrderResult(order_id=order.id, status=order.status, total=order.total)
     finally:
         session.close()
 
 
 @mcp.tool()
-def track_order(ctx: Context, order_id: int) -> dict:
+def track_order(ctx: Context, order_id: int) -> TrackResult:
     """Track an order belonging to your authenticated user."""
     session, user = authenticated_user(ctx)
     try:
         order = session.scalar(select(Order).where(Order.id == order_id, Order.user_id == user.id))
         if not order:
             raise ValueError("Order not found")
-        return {"order_id": order.id, "status": order.status, "total": order.total,
-                "created_at": order.created_at.isoformat() if order.created_at else None}
+        return TrackResult(order_id=order.id, status=order.status, total=order.total,
+                           created_at=order.created_at.isoformat() if order.created_at else None)
     finally:
         session.close()
 
 
 @mcp.tool()
-def cancel_order(ctx: Context, order_id: int) -> dict:
+def cancel_order(ctx: Context, order_id: int) -> CancelResult:
     """Cancel your order only while it is still PLACED."""
     session, user = authenticated_user(ctx)
     try:
@@ -225,7 +296,7 @@ def cancel_order(ctx: Context, order_id: int) -> dict:
             raise ValueError("Only PLACED orders can be cancelled")
         order.status = "CANCELLED"
         session.commit()
-        return {"order_id": order.id, "status": order.status}
+        return CancelResult(order_id=order.id, status=order.status)
     finally:
         session.close()
 

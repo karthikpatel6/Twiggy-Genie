@@ -5,3 +5,8 @@ __pycache__/
 *.db
 node_modules/
 .next/
+
+twiggy.db
+.smoke.db
+.eval_run.db
+__pycache__/

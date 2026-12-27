@@ -2,6 +2,7 @@ services:
   - type: web
     name: twiggy-genie-api
     runtime: docker
+    plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /health

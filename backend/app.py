@@ -80,6 +80,11 @@ app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credenti
                    allow_headers=["Authorization", "Content-Type"])
 
 
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
 class ProfileInput(BaseModel):
     diet: str = Field(pattern="^(veg|jain|eggetarian|nonveg)$")
     allergens: list[str] = Field(default_factory=list)

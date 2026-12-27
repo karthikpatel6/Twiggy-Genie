@@ -60,6 +60,17 @@ Requested 25 intents against the local smoke database. **25 completed**. The 25 
 
 To reduce request pressure on a repeat run, the eval runner supports `--spacing-seconds`, for example `python evals/run_eval.py --limit 25 --spacing-seconds 20`. The provider can still rate-limit individual agent turns that require multiple model calls.
 
+## Production deployment
+
+The repository includes `render.yaml` and `backend/Dockerfile` for the API. The production layout is Render for FastAPI, Neon for Postgres, and Vercel for Next.js.
+
+1. Create a Neon Postgres project and copy its pooled or direct connection string into Render as `DATABASE_URL`. Neon speaks standard Postgres, so the value works with this project's `psycopg` driver.
+2. In Render, create a Blueprint from this repository and select `render.yaml`. Set `GROQ_API_KEY` in Render's secret environment variables. After the first deploy, set `MCP_BASE_URL` and `API_BASE_URL` to the Render HTTPS URL followed by `/mcp` for the MCP value, and set `MCP_ALLOWED_HOSTS` to the Render hostname.
+3. Deploy `web/` as a Vercel project with **Root Directory** `web`. Set `NEXT_PUBLIC_API_URL` to the Render API HTTPS URL for Production and Preview. Copy the resulting Vercel HTTPS URL into the Render API's `WEB_ORIGINS`, then redeploy the API.
+4. Verify `GET /health`, `POST /api/eval/token`, and `/mcp` from the public HTTPS API URL. Open the Vercel URL in an incognito window, create a disposable test account, and run a search, cart add, preview, and cancel/keep-editing flow.
+
+Never commit `DATABASE_URL`, `GROQ_API_KEY`, or any hosted bearer token. Enter them in the provider dashboards as secrets.
+
 ### Follow-up run reported by the project owner (2026-12-27)
 
 The project owner reports rerunning all 25 sample intents after the changes and observing 25/25 successful outcomes. The raw output from that follow-up run has not been added to this repository, so this is owner-reported rather than independently auditable here. The saved report immediately above is the separate local run captured by Codex.

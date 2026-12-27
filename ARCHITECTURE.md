@@ -2,16 +2,46 @@
 
 ## Request path
 
-```text
-Next.js Genie UI ── bearer token ──> FastAPI service layer ──> SQLAlchemy/Postgres
-         │                                  │
-         └── SSE chat stream                └── mounted FastMCP Streamable HTTP at /mcp
-                                                  ▲
-LangGraph + Groq ── authenticated MCP client ─────┘
-External MCP clients ───── bearer token ──────────┘
+```mermaid
+flowchart LR
+    Browser[Next.js Genie UI]
+    API[FastAPI API and shared service layer]
+    MCP[FastMCP Streamable HTTP at /mcp]
+    DB[(SQLite locally / Postgres when deployed)]
+    Agent[LangGraph Genie agent]
+    Model[Groq tool-calling model]
+    Client[External MCP clients]
+
+    Browser -->|Bearer token: profile, cart, preview| API
+    Browser <-->|SSE chat stream| API
+    API -->|SQLAlchemy| DB
+    API ---|mounted in same process| MCP
+    Agent -->|authenticated MCP client| MCP
+    Agent <-->|tool calls and replies| Model
+    Client -->|Bearer token| MCP
 ```
 
 The HTTP API and MCP tools share the same SQLAlchemy models and commerce/guardrail services. The agent uses the remote MCP client adapter against `/mcp`; it does not call a separate copy of the business logic. The browser authenticates with an opaque bearer token. The database stores only its SHA-256 digest, and each token resolves to exactly one user. MCP's DNS rebinding protection allows localhost by default; deployments add their public host through `MCP_ALLOWED_HOSTS`.
+
+## Data model
+
+- `User` owns bearer-token records, carts, and orders. Each `AuthToken` stores a SHA-256 digest rather than the bearer token itself.
+- `Restaurant` has many `Dish` records. The seeded restaurant and dish IDs remain the dataset IDs.
+- `Cart` belongs to one user and has `CartItem` rows that reference dishes. `Order` belongs to one user and snapshots its selected dishes in `OrderItem` rows.
+- `Confirmation` is scoped to a user and stores the preview's cart hash, expiration, and used state. Order creation consumes it in the same transaction.
+
+```mermaid
+erDiagram
+    USERS ||--o{ AUTH_TOKENS : owns
+    USERS ||--o{ CARTS : owns
+    USERS ||--o{ ORDERS : places
+    USERS ||--o{ CONFIRMATIONS : owns
+    RESTAURANTS ||--o{ DISHES : offers
+    CARTS ||--o{ CART_ITEMS : contains
+    DISHES ||--o{ CART_ITEMS : selected
+    ORDERS ||--o{ ORDER_ITEMS : snapshots
+    DISHES ||--o{ ORDER_ITEMS : references
+```
 
 ## Data and safety boundaries
 
@@ -33,9 +63,14 @@ Genie should use profile defaults and structured filters when the request is spe
 
 Orders progress through `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` via an in-process asyncio simulator. Cancellation is allowed only from `PLACED`. The local development database defaults to SQLite; deployment should provide a Postgres `DATABASE_URL`. The seed command creates tables and upserts data, but no migration system or production deployment has been configured yet.
 
+## Trade-offs
+
+- Menu filtering uses structured SQL fields instead of RAG because the required constraints (diet, allergens, price, spice, rating, and ETA) are structured and must be enforced predictably.
+- SQLite keeps local setup simple; Postgres is the deployment target for persistent hosted data.
+- The in-process simulator avoids a separate queue or worker for this prototype. It is simpler to run, but should be replaced or shared before horizontal scaling.
+
 ## Current limitations
 
-- The evaluator's corrected checks need a fresh run; the recorded 25-intent run was rate limited and used the earlier checker.
 - The in-process simulator and chat session memory are single-process development choices; horizontally scaled deployment needs shared state or a dedicated worker.
-- The UI confirmation flow is implemented, but the frontend has not been installed or built in this environment.
+- The local frontend production build and backend tests pass, but public deployment and incognito verification are not done.
 - Production auth needs password reset, token revocation/expiry, and deployment-specific secret management.

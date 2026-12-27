@@ -31,9 +31,13 @@ The first live run requested 25 intents against a local SQLite database and the 
 
 These task-success and violation figures are preliminary: the evaluator currently treats most question marks as clarification mismatches, although some are required confirmation or choice questions, and it can mistake a safe allergen refusal for an allergen violation. Do not present the preliminary success rate as a validated quality score. The raw per-intent record is `evals/latest_results.json`; fix the evaluator’s classification and add usage accounting before using results for the final submission.
 
+### Local smoke evaluation (2026-12-27)
+
+Requested 25 intents against the local smoke database. **3 completed and 22 were blocked** by Groq HTTP 429 request limits (10 requests per minute). The 3 completed intents had no violations detected by the current heuristic, but this is too small a sample to claim a reliable success rate. Their average latency was 2.60 seconds and average tool calls were 1.0. Cost remains unmeasured; `$0.00` is only the script placeholder. The per-intent report is `evals/verification_2026-12-27.json`.
+
 ## Submission requirements still to complete
 
 - Deploy the API and web app and keep the live solution online through the submission period.
 - Verify `/mcp` with an external MCP client.
-- Complete the eval harness corrections and report measured results.
+- Rerun at least 25 intents with enough Groq request quota, then report the measured results.
 - Finish `ARCHITECTURE.md`, profile editing, and a dedicated order confirmation UI.

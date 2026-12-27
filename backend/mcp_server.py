@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -27,10 +27,27 @@ class RestaurantResult(BaseModel):
     rating: float
     eta_minutes: int
     matching_dishes: int
+    dishes: list["SearchDishResult"]
+
+
+class SearchDishResult(BaseModel):
+    id: str
+    name: str
+    veg_type: str
+    spice_level: int
+    allergens: list[str]
+    price: int
+    eta_minutes: int
+    rating: float
 
 
 class SearchResult(BaseModel):
     restaurants: list[RestaurantResult]
+
+
+SPICY_MIN_LEVEL = 4
+SEARCH_RESTAURANT_LIMIT = 8
+SEARCH_DISHES_PER_RESTAURANT = 5
 
 
 class MenuDish(BaseModel):
@@ -133,10 +150,12 @@ def authenticated_user(ctx: Context) -> tuple[object, User]:
 
 
 @mcp.tool()
-def search_restaurants(ctx: Context, cuisine: str | None = None, vegetarian: bool = False,
+def search_restaurants(ctx: Context, cuisine: str | None = None, vegetarian: bool | None = None,
                        max_price: int | None = None, min_rating: float | None = None,
-                       max_eta_minutes: int | None = None) -> SearchResult:
-    """Search open restaurants in your profile city using structured menu data and ETA."""
+                       max_eta_minutes: int | None = None,
+                       exclude_allergens: list[str] | None = None,
+                       spicy: bool | None = Field(default=None, description="Set true for a spicy request; spice level 4 or 5.")) -> SearchResult:
+    """Search open restaurants and return dish-level matches with ETA and safety fields."""
     session, user = authenticated_user(ctx)
     try:
         results = []
@@ -147,17 +166,34 @@ def search_restaurants(ctx: Context, cuisine: str | None = None, vegetarian: boo
             query = query.where(Restaurant.rating >= min_rating)
         for restaurant in session.scalars(query).all():
             dishes = session.scalars(select(Dish).where(Dish.restaurant_id == restaurant.id)).all()
-            if vegetarian and not any(d.veg_type == "veg" for d in dishes):
-                continue
-            matches = [d for d in dishes if max_price is None or d.price <= max_price]
+            denied_allergens = {a.strip().lower() for a in (user.allergens or []) + (exclude_allergens or []) if a.strip()}
+            matches = []
+            for dish in dishes:
+                if vegetarian is True and dish.veg_type != "veg":
+                    continue
+                if max_price is not None and dish.price > max_price:
+                    continue
+                if spicy is True and dish.spice_level < SPICY_MIN_LEVEL:
+                    continue
+                if denied_allergens:
+                    if not isinstance(dish.allergens, list) or any(not isinstance(a, str) or not a.strip() for a in dish.allergens):
+                        continue
+                    if denied_allergens.intersection(a.strip().lower() for a in dish.allergens):
+                        continue
+                eta = dish.prep_minutes + travel_minutes(user, restaurant)
+                if max_eta_minutes is not None and eta > max_eta_minutes:
+                    continue
+                matches.append({"id": dish.id, "name": dish.name, "veg_type": dish.veg_type,
+                                "spice_level": dish.spice_level, "allergens": dish.allergens,
+                                "price": dish.price, "eta_minutes": eta, "rating": float(dish.rating)})
             if not matches:
                 continue
-            eta = min(d.prep_minutes for d in matches) + travel_minutes(user, restaurant)
-            if max_eta_minutes is not None and eta > max_eta_minutes:
-                continue
+            matches.sort(key=lambda dish: (-dish["rating"], dish["eta_minutes"], dish["price"]))
             results.append({"id": restaurant.id, "name": restaurant.name, "cuisine": restaurant.cuisine,
-                            "rating": float(restaurant.rating), "eta_minutes": eta,
-                            "matching_dishes": len(matches)})
+                            "rating": float(restaurant.rating), "eta_minutes": min(d["eta_minutes"] for d in matches),
+                            "matching_dishes": len(matches), "dishes": matches[:SEARCH_DISHES_PER_RESTAURANT]})
+        results.sort(key=lambda restaurant: (-restaurant["rating"], restaurant["eta_minutes"]))
+        results = results[:SEARCH_RESTAURANT_LIMIT]
         return SearchResult(restaurants=results)
     finally:
         session.close()

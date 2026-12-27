@@ -1,0 +1,319 @@
+{
+  "api_base_url": "http://127.0.0.1:8000",
+  "requested": 25,
+  "completed": 3,
+  "task_success_rate": 1.0,
+  "constraint_violations": 0,
+  "violation_types": [],
+  "average_tool_calls": 1,
+  "average_latency_seconds": 2.596,
+  "estimated_cost_usd": 0.0,
+  "cost_note": "Zero unless GROQ_USD_PER_MILLION_TOKENS is configured; model token usage is not yet returned by the API.",
+  "results": [
+    {
+      "intent_id": 1,
+      "success": true,
+      "violations": [],
+      "tool_calls": 3,
+      "latency_seconds": 4.212,
+      "estimated_cost_usd": 0.0,
+      "reply": "Could you please provide the delivery address for your order?",
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "conversation_id": "LT8hYGHrWHvsWFWA"
+    },
+    {
+      "intent_id": 2,
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_seconds": 2.06,
+      "estimated_cost_usd": 0.0,
+      "reply": "Could you let me know if there are any specific Jain restrictions (e.g., no root vegetables like onions, garlic, potatoes) you’d like me to consider when selecting your lunch?",
+      "tools": [],
+      "conversation_id": "XCchyo9WM176db8j"
+    },
+    {
+      "intent_id": 3,
+      "tool_calls": 1,
+      "latency_seconds": 3.725,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 4,
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_seconds": 1.516,
+      "estimated_cost_usd": 0.0,
+      "reply": "Do you have any cuisine preference, dietary restrictions, or price range in mind?",
+      "tools": [],
+      "conversation_id": "BpJ1E1O9tONwGEXg"
+    },
+    {
+      "intent_id": 5,
+      "tool_calls": 1,
+      "latency_seconds": 3.457,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 6,
+      "tool_calls": 1,
+      "latency_seconds": 3.613,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 7,
+      "tool_calls": 0,
+      "latency_seconds": 2.34,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 8,
+      "tool_calls": 0,
+      "latency_seconds": 2.315,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 9,
+      "tool_calls": 1,
+      "latency_seconds": 3.41,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 10,
+      "tool_calls": 0,
+      "latency_seconds": 2.313,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 11,
+      "tool_calls": 0,
+      "latency_seconds": 2.346,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 12,
+      "tool_calls": 1,
+      "latency_seconds": 3.643,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 13,
+      "tool_calls": 0,
+      "latency_seconds": 2.209,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 14,
+      "tool_calls": 0,
+      "latency_seconds": 2.358,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 15,
+      "tool_calls": 1,
+      "latency_seconds": 3.787,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 16,
+      "tool_calls": 1,
+      "latency_seconds": 3.89,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 17,
+      "tool_calls": 0,
+      "latency_seconds": 3.895,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 18,
+      "tool_calls": 1,
+      "latency_seconds": 3.401,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "view_cart"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 19,
+      "tool_calls": 0,
+      "latency_seconds": 2.71,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 20,
+      "tool_calls": 1,
+      "latency_seconds": 3.758,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 21,
+      "tool_calls": 0,
+      "latency_seconds": 2.585,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 22,
+      "tool_calls": 1,
+      "latency_seconds": 3.665,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 23,
+      "tool_calls": 0,
+      "latency_seconds": 2.554,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 24,
+      "tool_calls": 1,
+      "latency_seconds": 3.325,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [
+        "search_restaurants"
+      ],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    },
+    {
+      "intent_id": 25,
+      "tool_calls": 0,
+      "latency_seconds": 5.377,
+      "estimated_cost_usd": 0.0,
+      "reply": "",
+      "tools": [],
+      "conversation_id": null,
+      "blocked": "Groq rate_limit_exceeded (HTTP 429)"
+    }
+  ],
+  "blocked": 22,
+  "failed_completed": 0,
+  "blocked_reasons": [
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)",
+    "Groq rate_limit_exceeded (HTTP 429)"
+  ]
+}

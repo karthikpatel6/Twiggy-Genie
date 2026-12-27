@@ -37,7 +37,7 @@ def run_one(intent: dict) -> dict:
         "city": profile["city"], "budget": intent["expect"].get("max_total", 500),
     }))
     raw = request("/api/chat/stream", {"message": intent["text"]}, token_data["token"]).decode("utf-8", errors="replace")
-    tools, reply, conversation = [], "", None
+    tools, reply, conversation, stream_error = [], "", None, None
     for event in raw.split("\n\n"):
         kind = re.search(r"^event: (.+)$", event, re.M)
         data = re.search(r"^data: (.+)$", event, re.M)
@@ -50,6 +50,12 @@ def run_one(intent: dict) -> dict:
             reply += item["text"]
         elif kind.group(1) == "done":
             conversation = item.get("conversation_id")
+        elif kind.group(1) == "error":
+            stream_error = item.get("message", "Genie stream failed")
+    if stream_error or not reply.strip() or not conversation:
+        return {"intent_id": intent["id"], "blocked": stream_error or "Stream ended without a final reply",
+                "tool_calls": len(tools), "latency_seconds": round(time.perf_counter() - started, 3),
+                "reply": reply, "tools": [t["name"] for t in tools]}
     expect = intent["expect"]
     lower = reply.lower()
     violations = []
@@ -81,20 +87,28 @@ def run_one(intent: dict) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=25)
+    parser.add_argument("--spacing-seconds", type=float, default=0,
+                        help="Wait between intents to stay within provider request limits.")
     parser.add_argument("--output", default=str(ROOT / "evals" / "latest_results.json"))
     args = parser.parse_args()
     intents = json.loads((ROOT / "data" / "intents.json").read_text(encoding="utf-8"))[:args.limit]
     results = []
-    for intent in intents:
+    for index, intent in enumerate(intents):
+        if index and args.spacing_seconds > 0:
+            time.sleep(args.spacing_seconds)
         try:
             result = run_one(intent)
         except Exception as exc:
             result = {"intent_id": intent["id"], "success": False, "blocked": f"{type(exc).__name__}: {exc}"}
         results.append(result)
-        print(f"intent {intent['id']:>2}: {'PASS' if result.get('success') else 'FAIL/BLOCKED'}")
-    completed = [r for r in results if "latency_seconds" in r]
+        status = "PASS" if result.get("success") else ("BLOCKED" if result.get("blocked") else "FAIL")
+        print(f"intent {intent['id']:>2}: {status}")
+    completed = [r for r in results if "latency_seconds" in r and "success" in r]
+    blocked = [r for r in results if "blocked" in r]
     all_violations = [v for r in completed for v in r["violations"]]
     report = {"api_base_url": BASE, "requested": len(intents), "completed": len(completed),
+              "blocked": len(blocked), "failed_completed": sum(not r["success"] for r in completed),
+              "blocked_reasons": [r["blocked"] for r in blocked],
               "task_success_rate": (sum(r["success"] for r in completed) / len(completed)) if completed else None,
               "constraint_violations": len(all_violations), "violation_types": all_violations,
               "average_tool_calls": statistics.mean(r["tool_calls"] for r in completed) if completed else None,
